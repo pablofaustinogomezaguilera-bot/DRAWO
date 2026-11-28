@@ -90,7 +90,7 @@
 
     .diag-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
       gap: 6px 12px;
     }
 
@@ -123,13 +123,13 @@
 
     .error-banner {
       margin-top: 6px;
-      padding: 6px 10px;
+      padding: 7px 10px;
       border-radius: 6px;
       background: rgba(239, 68, 68, 0.16);
       border: 1px solid rgba(239, 68, 68, 0.5);
       color: #fecaca;
       font-size: 0.74rem;
-      line-height: 1.35;
+      line-height: 1.4;
     }
 
     .error-banner.hidden {
@@ -318,6 +318,10 @@
           <span id="diag-api" class="diag-val st-warn">Comprobando...</span>
         </div>
         <div class="diag-item">
+          <span class="diag-label">Permiso Chrome:</span>
+          <span id="diag-perm" class="diag-val st-info">Comprobando...</span>
+        </div>
+        <div class="diag-item">
           <span class="diag-label">Cámara:</span>
           <span id="diag-cam" class="diag-val st-info">Inactiva</span>
         </div>
@@ -368,7 +372,7 @@
 
     <footer class="controls">
       <button id="btn-camera" class="ctrl-btn" type="button">Iniciar cámara</button>
-      <button id="btn-switch-cam" class="ctrl-btn" type="button" disabled>Cámara trasera</button>
+      <button id="btn-switch-cam" class="ctrl-btn" type="button" disabled>Usar frontal</button>
       <button id="btn-vr" class="ctrl-btn" type="button">Modo VR: OFF</button>
     </footer>
   </div>
@@ -387,12 +391,15 @@
       constructor(options = {}) {
         this.maxHands = options.maxHands ?? 2;
         this.facingMode = options.facingMode ?? "environment";
-        this.minDetectionConfidence = options.minDetectionConfidence ?? 0.6;
-        this.minPresenceConfidence = options.minPresenceConfidence ?? 0.6;
-        this.minTrackingConfidence = options.minTrackingConfidence ?? 0.6;
+        this.minDetectionConfidence = options.minDetectionConfidence ?? 0.55;
+        this.minPresenceConfidence = options.minPresenceConfidence ?? 0.55;
+        this.minTrackingConfidence = options.minTrackingConfidence ?? 0.45;
+        this.pinchRatioThreshold = options.pinchRatioThreshold ?? 0.34;
+        this.gestureStabilityFrames = options.gestureStabilityFrames ?? 2;
 
         this.onMediaPipeState = options.onMediaPipeState ?? (() => {});
         this.onCameraState = options.onCameraState ?? (() => {});
+        this.onPermissionState = options.onPermissionState ?? (() => {});
         this.onHandsUpdate = options.onHandsUpdate ?? (() => {});
         this.onError = options.onError ?? (() => {});
 
@@ -412,6 +419,14 @@
           Hand_0: null,
           Hand_1: null
         };
+
+        // Filtro temporal anti-parpadeo por mano
+        this.gestureState = {
+          Left: { current: "NEUTRAL", candidate: "NEUTRAL", count: 0 },
+          Right: { current: "NEUTRAL", candidate: "NEUTRAL", count: 0 },
+          Hand_0: { current: "NEUTRAL", candidate: "NEUTRAL", count: 0 },
+          Hand_1: { current: "NEUTRAL", candidate: "NEUTRAL", count: 0 }
+        };
       }
 
       static checkEnvironment() {
@@ -420,12 +435,32 @@
         const hasGetUserMedia = Boolean(
           navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === "function"
         );
+        const isEmbedded = window.self !== window.top;
         return {
           isSecure,
           hasMediaDevices,
           hasGetUserMedia,
+          isEmbedded,
           ok: isSecure && hasMediaDevices && hasGetUserMedia
         };
+      }
+
+      async queryCameraPermission() {
+        if (!navigator.permissions || typeof navigator.permissions.query !== "function") {
+          this.onPermissionState("unknown", "No verificable");
+          return "unknown";
+        }
+        try {
+          const status = await navigator.permissions.query({ name: "camera" });
+          this.onPermissionState(status.state, status.state);
+          status.onchange = () => {
+            this.onPermissionState(status.state, status.state);
+          };
+          return status.state;
+        } catch {
+          this.onPermissionState("unknown", "No verificable");
+          return "unknown";
+        }
       }
 
       async initMediaPipe() {
@@ -491,11 +526,26 @@
           return false;
         }
 
+        const permState = await this.queryCameraPermission();
+        if (permState === "denied") {
+          const extra = env.isEmbedded
+            ? " Además la página está dentro de un marco embebido (iframe): ábrela directamente en una pestaña nueva de Chrome."
+            : "";
+          this.onCameraState("error", "Permiso bloqueado");
+          this.onError(
+            "camera",
+            "Chrome tiene el permiso de cámara en 'Bloqueado' (denied) y por eso no muestra el aviso. " +
+            "Toca el ícono junto a la barra de direcciones -> Permisos -> Cámara -> Permitir (y revisa Ajustes de Android -> Aplicaciones -> Chrome -> Permisos)." +
+            extra
+          );
+          return false;
+        }
+
         this.video = videoElement;
         this.stopCameraStreamOnly();
         this.onCameraState("loading", "Solicitando cámara...");
 
-        const constraints = {
+        const preferredConstraints = {
           audio: false,
           video: {
             facingMode: { ideal: this.facingMode },
@@ -505,7 +555,16 @@
         };
 
         try {
-          this.stream = await navigator.mediaDevices.getUserMedia(constraints);
+          try {
+            this.stream = await navigator.mediaDevices.getUserMedia(preferredConstraints);
+          } catch (firstErr) {
+            if (firstErr?.name === "OverconstrainedError" || firstErr?.name === "NotFoundError") {
+              this.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
+            } else {
+              throw firstErr;
+            }
+          }
+
           this.video.srcObject = this.stream;
 
           await new Promise((resolve, reject) => {
@@ -533,16 +592,19 @@
 
           this.cameraActive = true;
           this.lastVideoTime = -1;
+          await this.queryCameraPermission();
           const camLabel = this.facingMode === "environment" ? "Activa (Trasera)" : "Activa (Frontal)";
           this.onCameraState("active", camLabel);
           this.startLoop();
           return true;
         } catch (err) {
           this.cameraActive = false;
+          await this.queryCameraPermission();
           const code = err?.name || "CameraError";
           let detail = err?.message || "No se pudo acceder a la cámara.";
           if (code === "NotAllowedError" || code === "PermissionDeniedError") {
-            detail = "Permiso de cámara denegado en el navegador o sistema.";
+            detail =
+              "El navegador denegó el acceso sin abrir el cuadro porque el sitio o la app Chrome tienen bloqueada la cámara, o estás abriendo la página dentro de un visor interno en lugar de una pestaña directa de Chrome.";
           } else if (code === "NotFoundError" || code === "DevicesNotFoundError") {
             detail = "No se encontró ninguna cámara disponible en el dispositivo.";
           } else if (code === "NotReadableError" || code === "TrackStartError") {
@@ -570,7 +632,14 @@
         if (this.video) {
           this.video.srcObject = null;
         }
+        this._resetTrackingMemory();
+      }
+
+      _resetTrackingMemory() {
         this.prevPalms = { Left: null, Right: null, Hand_0: null, Hand_1: null };
+        for (const k of Object.keys(this.gestureState)) {
+          this.gestureState[k] = { current: "NEUTRAL", candidate: "NEUTRAL", count: 0 };
+        }
       }
 
       stopCamera() {
@@ -635,7 +704,7 @@
         const handednessList = results?.handednesses ?? [];
 
         if (landmarksList.length === 0) {
-          this.prevPalms = { Left: null, Right: null, Hand_0: null, Hand_1: null };
+          this._resetTrackingMemory();
           return [];
         }
 
@@ -645,6 +714,7 @@
           const rawSide = handednessList[idx]?.[0]?.categoryName;
           const key = rawSide === "Left" || rawSide === "Right" ? rawSide : `Hand_${idx}`;
 
+          // 1. Centro de la palma
           const palmIndices = [0, 5, 9, 13, 17];
           let sx = 0, sy = 0, sz = 0;
           for (const i of palmIndices) {
@@ -658,15 +728,23 @@
             z: sz / palmIndices.length
           };
 
+          // 2. Solo los 6 puntos clave ligeros hacia fuera del núcleo
           const points = {
             palm,
-            thumbTip: lm[4],
-            indexTip: lm[8],
-            middleTip: lm[12],
-            ringTip: lm[16],
-            pinkyTip: lm[20]
+            thumbTip: { x: lm[4].x, y: lm[4].y, z: lm[4].z ?? 0 },
+            indexTip: { x: lm[8].x, y: lm[8].y, z: lm[8].z ?? 0 },
+            middleTip: { x: lm[12].x, y: lm[12].y, z: lm[12].z ?? 0 },
+            ringTip: { x: lm[16].x, y: lm[16].y, z: lm[16].z ?? 0 },
+            pinkyTip: { x: lm[20].x, y: lm[20].y, z: lm[20].z ?? 0 }
           };
 
+          // 3. Escala de referencia de la mano (muñeca [0] a base del dedo medio [9])
+          const handScale = Math.max(
+            Math.hypot(lm[0].x - lm[9].x, lm[0].y - lm[9].y),
+            0.05
+          );
+
+          // 4. Movimiento de la palma
           const prev = this.prevPalms[key];
           const movement = prev
             ? {
@@ -678,7 +756,9 @@
 
           this.prevPalms[key] = { x: palm.x, y: palm.y, z: palm.z };
 
-          const gesture = this._classifyGesture(lm, points);
+          // 5. Clasificación de gesto basada únicamente en los 6 puntos + escala + filtro temporal
+          const rawGesture = this._classifyFromSixPoints(points, handScale);
+          const gesture = this._stabilizeGesture(key, rawGesture);
 
           output.push({
             index: idx,
@@ -692,37 +772,101 @@
         return output;
       }
 
-      _classifyGesture(lm, points) {
-        const dist2D = (a, b) => Math.hypot((a.x ?? 0) - (b.x ?? 0), (a.y ?? 0) - (b.y ?? 0));
-        const handScale = Math.max(dist2D(lm[0], lm[9]), 0.05);
+      /**
+       * Clasifica PINZA, PUÑO, MANO ABIERTA y NEUTRAL usando únicamente los 6 puntos clave:
+       * 1) Dispersión entre puntas + distancia radial de cada punta al centro de la palma.
+       * 2) Contraste entre pulgar-índice y el resto de los dedos para separar PINZA de PUÑO.
+       * 3) Separación mínima entre puntas vecinas para validar MANO ABIERTA.
+       */
+      _classifyFromSixPoints(points, handScale) {
+        const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) / handScale;
 
-        const pinchRatio = dist2D(points.thumbTip, points.indexTip) / handScale;
-        if (pinchRatio < 0.34) {
+        const { palm, thumbTip, indexTip, middleTip, ringTip, pinkyTip } = points;
+        const tips = [thumbTip, indexTip, middleTip, ringTip, pinkyTip];
+
+        // Distancias radiales desde cada punta hasta el centro de la palma
+        const dThumbPalm = dist(thumbTip, palm);
+        const dIndexPalm = dist(indexTip, palm);
+        const dMiddlePalm = dist(middleTip, palm);
+        const dRingPalm = dist(ringTip, palm);
+        const dPinkyPalm = dist(pinkyTip, palm);
+
+        // Distancia normalizada entre pulgar e índice (pinza)
+        const pinchDist = dist(thumbTip, indexTip);
+
+        // Separaciones entre puntas adyacentes (mide si la mano está abierta en abanico o cerrada en bloque)
+        const spreadIndexMiddle = dist(indexTip, middleTip);
+        const spreadMiddleRing = dist(middleTip, ringTip);
+        const spreadRingPinky = dist(ringTip, pinkyTip);
+        const avgFingerSpread = (spreadIndexMiddle + spreadMiddleRing + spreadRingPinky) / 3;
+
+        // 1. Evaluar PINZA vs PUÑO cuando pulgar e índice se juntan
+        if (pinchDist < this.pinchRatioThreshold) {
+          // Contar cuántos de los otros 3 dedos (medio, anular, meñique) están recogidos cerca de la palma
+          const otherPalmDists = [dMiddlePalm, dRingPalm, dPinkyPalm];
+          const curledOthers = otherPalmDists.filter((d) => d < 0.72).length;
+
+          // Si todos los demás dedos también están recogidos y juntos, es un PUÑO cerrado
+          if (curledOthers === 3 && avgFingerSpread < 0.36) {
+            return "PUÑO";
+          }
+
+          // Si al menos uno o dos dedos están libres/extendidos, es una PINZA real (clic)
           return "PINZA";
         }
 
-        const wrist = lm[0];
-        const fingers = [
-          { tip: lm[8], pip: lm[6] },
-          { tip: lm[12], pip: lm[10] },
-          { tip: lm[16], pip: lm[14] },
-          { tip: lm[20], pip: lm[18] }
-        ];
+        // 2. Evaluar PUÑO completo (todas las puntas recogidas cerca de la palma y con baja dispersión)
+        const allClosedToPalm =
+          dThumbPalm < 0.68 &&
+          dIndexPalm < 0.74 &&
+          dMiddlePalm < 0.74 &&
+          dRingPalm < 0.72 &&
+          dPinkyPalm < 0.70;
 
-        let extended = 0;
-        for (const f of fingers) {
-          if (dist2D(f.tip, wrist) > dist2D(f.pip, wrist) * 1.15) {
-            extended++;
-          }
+        if (allClosedToPalm && avgFingerSpread < 0.38) {
+          return "PUÑO";
         }
 
-        if (dist2D(lm[4], lm[17]) > dist2D(lm[2], lm[17]) * 1.1) {
-          extended++;
+        // 3. Evaluar MANO ABIERTA (las 5 puntas alejadas de la palma y separadas entre sí en abanico)
+        const allExtendedFromPalm =
+          dThumbPalm > 0.68 &&
+          dIndexPalm > 0.88 &&
+          dMiddlePalm > 0.92 &&
+          dRingPalm > 0.88 &&
+          dPinkyPalm > 0.78;
+
+        const fingersSeparated =
+          spreadIndexMiddle > 0.22 &&
+          spreadMiddleRing > 0.20 &&
+          spreadRingPinky > 0.20;
+
+        if (allExtendedFromPalm && fingersSeparated) {
+          return "MANO ABIERTA";
         }
 
-        if (extended <= 1) return "PUÑO";
-        if (extended >= 4) return "MANO ABIERTA";
+        // 4. NEUTRAL (pose libre para mover el puntero blanco sin disparar acciones)
         return "NEUTRAL";
+      }
+
+      /**
+       * Filtro temporal: evita saltos de 1 fotograma entre gestos
+       */
+      _stabilizeGesture(handKey, rawGesture) {
+        const state = this.gestureState[handKey];
+        if (!state) return rawGesture;
+
+        if (rawGesture === state.candidate) {
+          state.count++;
+        } else {
+          state.candidate = rawGesture;
+          state.count = 1;
+        }
+
+        if (state.count >= this.gestureStabilityFrames) {
+          state.current = state.candidate;
+        }
+
+        return state.current;
       }
     }
 
@@ -748,6 +892,7 @@
 
     const diagSecure = document.getElementById("diag-secure");
     const diagApi = document.getElementById("diag-api");
+    const diagPerm = document.getElementById("diag-perm");
     const diagCam = document.getElementById("diag-cam");
     const diagMp = document.getElementById("diag-mp");
     const diagHands = document.getElementById("diag-hands");
@@ -801,6 +946,11 @@
           "env",
           "Requisito faltante: abre PAX Vision mediante HTTPS o localhost para usar la cámara."
         );
+      } else if (env.isEmbedded) {
+        setError(
+          "env",
+          "Aviso: estás viendo esta página dentro de un marco embebido. Si Chrome bloquea la cámara, ábrela en una pestaña directa."
+        );
       } else {
         clearError("env");
       }
@@ -817,6 +967,21 @@
     const vision = new PAXVision({
       maxHands: 2,
       facingMode: "environment",
+      onPermissionState(state) {
+        if (state === "granted") {
+          diagPerm.textContent = "Permitido (granted)";
+          diagPerm.className = "diag-val st-ok";
+        } else if (state === "prompt") {
+          diagPerm.textContent = "Preguntar (prompt)";
+          diagPerm.className = "diag-val st-info";
+        } else if (state === "denied") {
+          diagPerm.textContent = "Bloqueado (denied)";
+          diagPerm.className = "diag-val st-err";
+        } else {
+          diagPerm.textContent = "No verificable";
+          diagPerm.className = "diag-val st-warn";
+        }
+      },
       onCameraState(status, label) {
         diagCam.textContent = label;
         if (status === "active") {
@@ -913,7 +1078,14 @@
 
       ctx.save();
       ctx.lineWidth = 2.5;
-      ctx.strokeStyle = hand.gesture === "PINZA" ? "#4ade80" : "rgba(56, 189, 248, 0.8)";
+      ctx.strokeStyle =
+        hand.gesture === "PINZA"
+          ? "#4ade80"
+          : hand.gesture === "PUÑO"
+            ? "#f59e0b"
+            : hand.gesture === "MANO ABIERTA"
+              ? "#a78bfa"
+              : "rgba(56, 189, 248, 0.8)";
 
       for (const tip of tips) {
         ctx.beginPath();
@@ -934,6 +1106,7 @@
         ctx.stroke();
       });
 
+      // Centro de la palma
       ctx.beginPath();
       ctx.arc(px, py, 9, 0, Math.PI * 2);
       ctx.fillStyle = "#f43f5e";
@@ -941,6 +1114,16 @@
       ctx.lineWidth = 2;
       ctx.strokeStyle = "#ffffff";
       ctx.stroke();
+
+      // Puntero visual tipo anillo blanco hueco en el punto de interacción (punto medio pulgar-índice)
+      const cursorX = ((thumbTip.x + indexTip.x) * 0.5) * width;
+      const cursorY = ((thumbTip.y + indexTip.y) * 0.5) * height;
+      ctx.beginPath();
+      ctx.arc(cursorX, cursorY, hand.gesture === "PINZA" ? 10 : 14, 0, Math.PI * 2);
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = hand.gesture === "PINZA" ? "#4ade80" : "#ffffff";
+      ctx.stroke();
+
       ctx.restore();
     }
 
@@ -1049,6 +1232,7 @@
     });
 
     updateEnvironmentDiagnostics();
+    vision.queryCameraPermission();
     vision.initMediaPipe();
   </script>
 </body>
