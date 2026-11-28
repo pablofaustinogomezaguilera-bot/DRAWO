@@ -391,11 +391,13 @@
       constructor(options = {}) {
         this.maxHands = options.maxHands ?? 2;
         this.facingMode = options.facingMode ?? "environment";
-        this.minDetectionConfidence = options.minDetectionConfidence ?? 0.55;
-        this.minPresenceConfidence = options.minPresenceConfidence ?? 0.55;
-        this.minTrackingConfidence = options.minTrackingConfidence ?? 0.45;
+        // Umbrales ajustados para mantener el seguimiento en movimiento continuo (menú y arrastre)
+        this.minDetectionConfidence = options.minDetectionConfidence ?? 0.5;
+        this.minPresenceConfidence = options.minPresenceConfidence ?? 0.4;
+        this.minTrackingConfidence = options.minTrackingConfidence ?? 0.35;
         this.pinchRatioThreshold = options.pinchRatioThreshold ?? 0.34;
         this.gestureStabilityFrames = options.gestureStabilityFrames ?? 2;
+        this.smoothingAlpha = options.smoothingAlpha ?? 0.55;
 
         this.onMediaPipeState = options.onMediaPipeState ?? (() => {});
         this.onCameraState = options.onCameraState ?? (() => {});
@@ -413,14 +415,20 @@
         this.lastVideoTime = -1;
         this.rafId = null;
 
-        this.prevPalms = {
+        this.smoothedPalms = {
           Left: null,
           Right: null,
           Hand_0: null,
           Hand_1: null
         };
 
-        // Filtro temporal anti-parpadeo por mano
+        this.prevSmoothedPalms = {
+          Left: null,
+          Right: null,
+          Hand_0: null,
+          Hand_1: null
+        };
+
         this.gestureState = {
           Left: { current: "NEUTRAL", candidate: "NEUTRAL", count: 0 },
           Right: { current: "NEUTRAL", candidate: "NEUTRAL", count: 0 },
@@ -636,7 +644,8 @@
       }
 
       _resetTrackingMemory() {
-        this.prevPalms = { Left: null, Right: null, Hand_0: null, Hand_1: null };
+        this.smoothedPalms = { Left: null, Right: null, Hand_0: null, Hand_1: null };
+        this.prevSmoothedPalms = { Left: null, Right: null, Hand_0: null, Hand_1: null };
         for (const k of Object.keys(this.gestureState)) {
           this.gestureState[k] = { current: "NEUTRAL", candidate: "NEUTRAL", count: 0 };
         }
@@ -714,7 +723,7 @@
           const rawSide = handednessList[idx]?.[0]?.categoryName;
           const key = rawSide === "Left" || rawSide === "Right" ? rawSide : `Hand_${idx}`;
 
-          // 1. Centro de la palma
+          // 1. Centro de la palma crudo
           const palmIndices = [0, 5, 9, 13, 17];
           let sx = 0, sy = 0, sz = 0;
           for (const i of palmIndices) {
@@ -722,13 +731,36 @@
             sy += lm[i].y;
             sz += lm[i].z ?? 0;
           }
-          const palm = {
+          const rawPalm = {
             x: sx / palmIndices.length,
             y: sy / palmIndices.length,
             z: sz / palmIndices.length
           };
 
-          // 2. Solo los 6 puntos clave ligeros hacia fuera del núcleo
+          // 2. Suavizado EMA de la palma para movimiento fluido en menú y arrastre con PUÑO
+          const alpha = this.smoothingAlpha;
+          const prevSmooth = this.smoothedPalms[key];
+          const palm = prevSmooth
+            ? {
+                x: prevSmooth.x + alpha * (rawPalm.x - prevSmooth.x),
+                y: prevSmooth.y + alpha * (rawPalm.y - prevSmooth.y),
+                z: prevSmooth.z + alpha * (rawPalm.z - prevSmooth.z)
+              }
+            : { ...rawPalm };
+
+          const prevMovRef = this.prevSmoothedPalms[key];
+          const movement = prevMovRef
+            ? {
+                dx: palm.x - prevMovRef.x,
+                dy: palm.y - prevMovRef.y,
+                dz: palm.z - prevMovRef.z
+              }
+            : { dx: 0, dy: 0, dz: 0 };
+
+          this.smoothedPalms[key] = { ...palm };
+          this.prevSmoothedPalms[key] = { ...palm };
+
+          // 3. Los 6 puntos clave ligeros hacia fuera del núcleo
           const points = {
             palm,
             thumbTip: { x: lm[4].x, y: lm[4].y, z: lm[4].z ?? 0 },
@@ -738,25 +770,13 @@
             pinkyTip: { x: lm[20].x, y: lm[20].y, z: lm[20].z ?? 0 }
           };
 
-          // 3. Escala de referencia de la mano (muñeca [0] a base del dedo medio [9])
+          // 4. Escala de referencia de la mano
           const handScale = Math.max(
             Math.hypot(lm[0].x - lm[9].x, lm[0].y - lm[9].y),
             0.05
           );
 
-          // 4. Movimiento de la palma
-          const prev = this.prevPalms[key];
-          const movement = prev
-            ? {
-                dx: palm.x - prev.x,
-                dy: palm.y - prev.y,
-                dz: palm.z - prev.z
-              }
-            : { dx: 0, dy: 0, dz: 0 };
-
-          this.prevPalms[key] = { x: palm.x, y: palm.y, z: palm.z };
-
-          // 5. Clasificación de gesto basada únicamente en los 6 puntos + escala + filtro temporal
+          // 5. Clasificación de gesto + filtro temporal
           const rawGesture = this._classifyFromSixPoints(points, handScale);
           const gesture = this._stabilizeGesture(key, rawGesture);
 
@@ -772,85 +792,68 @@
         return output;
       }
 
-      /**
-       * Clasifica PINZA, PUÑO, MANO ABIERTA y NEUTRAL usando únicamente los 6 puntos clave:
-       * 1) Dispersión entre puntas + distancia radial de cada punta al centro de la palma.
-       * 2) Contraste entre pulgar-índice y el resto de los dedos para separar PINZA de PUÑO.
-       * 3) Separación mínima entre puntas vecinas para validar MANO ABIERTA.
-       */
       _classifyFromSixPoints(points, handScale) {
         const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) / handScale;
 
         const { palm, thumbTip, indexTip, middleTip, ringTip, pinkyTip } = points;
-        const tips = [thumbTip, indexTip, middleTip, ringTip, pinkyTip];
 
-        // Distancias radiales desde cada punta hasta el centro de la palma
         const dThumbPalm = dist(thumbTip, palm);
         const dIndexPalm = dist(indexTip, palm);
         const dMiddlePalm = dist(middleTip, palm);
         const dRingPalm = dist(ringTip, palm);
         const dPinkyPalm = dist(pinkyTip, palm);
 
-        // Distancia normalizada entre pulgar e índice (pinza)
         const pinchDist = dist(thumbTip, indexTip);
 
-        // Separaciones entre puntas adyacentes (mide si la mano está abierta en abanico o cerrada en bloque)
         const spreadIndexMiddle = dist(indexTip, middleTip);
         const spreadMiddleRing = dist(middleTip, ringTip);
         const spreadRingPinky = dist(ringTip, pinkyTip);
         const avgFingerSpread = (spreadIndexMiddle + spreadMiddleRing + spreadRingPinky) / 3;
 
-        // 1. Evaluar PINZA vs PUÑO cuando pulgar e índice se juntan
+        // 1. PINZA vs PUÑO cuando pulgar e índice están cerca
         if (pinchDist < this.pinchRatioThreshold) {
-          // Contar cuántos de los otros 3 dedos (medio, anular, meñique) están recogidos cerca de la palma
           const otherPalmDists = [dMiddlePalm, dRingPalm, dPinkyPalm];
-          const curledOthers = otherPalmDists.filter((d) => d < 0.72).length;
+          const curledOthers = otherPalmDists.filter((d) => d < 0.74).length;
 
-          // Si todos los demás dedos también están recogidos y juntos, es un PUÑO cerrado
-          if (curledOthers === 3 && avgFingerSpread < 0.36) {
+          if (curledOthers === 3 && avgFingerSpread < 0.38) {
             return "PUÑO";
           }
-
-          // Si al menos uno o dos dedos están libres/extendidos, es una PINZA real (clic)
           return "PINZA";
         }
 
-        // 2. Evaluar PUÑO completo (todas las puntas recogidas cerca de la palma y con baja dispersión)
+        // 2. PUÑO cerrado (para agarrar/arrastrar objetos)
         const allClosedToPalm =
-          dThumbPalm < 0.68 &&
-          dIndexPalm < 0.74 &&
-          dMiddlePalm < 0.74 &&
-          dRingPalm < 0.72 &&
-          dPinkyPalm < 0.70;
+          dThumbPalm < 0.72 &&
+          dIndexPalm < 0.76 &&
+          dMiddlePalm < 0.76 &&
+          dRingPalm < 0.74 &&
+          dPinkyPalm < 0.72;
 
-        if (allClosedToPalm && avgFingerSpread < 0.38) {
+        if (allClosedToPalm && avgFingerSpread < 0.40) {
           return "PUÑO";
         }
 
-        // 3. Evaluar MANO ABIERTA (las 5 puntas alejadas de la palma y separadas entre sí en abanico)
+        // 3. MANO ABIERTA (exige extensión clara y apertura real en abanico para que NEUTRAL aparezca en posturas relajadas)
         const allExtendedFromPalm =
-          dThumbPalm > 0.68 &&
-          dIndexPalm > 0.88 &&
-          dMiddlePalm > 0.92 &&
-          dRingPalm > 0.88 &&
-          dPinkyPalm > 0.78;
+          dThumbPalm > 0.78 &&
+          dIndexPalm > 1.02 &&
+          dMiddlePalm > 1.06 &&
+          dRingPalm > 1.02 &&
+          dPinkyPalm > 0.90;
 
         const fingersSeparated =
-          spreadIndexMiddle > 0.22 &&
-          spreadMiddleRing > 0.20 &&
-          spreadRingPinky > 0.20;
+          spreadIndexMiddle > 0.28 &&
+          spreadMiddleRing > 0.26 &&
+          spreadRingPinky > 0.25;
 
         if (allExtendedFromPalm && fingersSeparated) {
           return "MANO ABIERTA";
         }
 
-        // 4. NEUTRAL (pose libre para mover el puntero blanco sin disparar acciones)
+        // 4. NEUTRAL (pose libre para mover el anillo puntero sin activar acciones)
         return "NEUTRAL";
       }
 
-      /**
-       * Filtro temporal: evita saltos de 1 fotograma entre gestos
-       */
       _stabilizeGesture(handKey, rawGesture) {
         const state = this.gestureState[handKey];
         if (!state) return rawGesture;
@@ -1085,7 +1088,7 @@
             ? "#f59e0b"
             : hand.gesture === "MANO ABIERTA"
               ? "#a78bfa"
-              : "rgba(56, 189, 248, 0.8)";
+              : "#ffffff";
 
       for (const tip of tips) {
         ctx.beginPath();
@@ -1115,12 +1118,22 @@
       ctx.strokeStyle = "#ffffff";
       ctx.stroke();
 
-      // Puntero visual tipo anillo blanco hueco en el punto de interacción (punto medio pulgar-índice)
+      // Puntero tipo anillo blanco hueco (siempre visible al detectar mano)
       const cursorX = ((thumbTip.x + indexTip.x) * 0.5) * width;
       const cursorY = ((thumbTip.y + indexTip.y) * 0.5) * height;
+      const radius = hand.gesture === "PINZA" ? 11 : 18;
+
+      // Halo oscuro para contrastar sobre fondos muy iluminados al aire libre
       ctx.beginPath();
-      ctx.arc(cursorX, cursorY, hand.gesture === "PINZA" ? 10 : 14, 0, Math.PI * 2);
-      ctx.lineWidth = 2.5;
+      ctx.arc(cursorX, cursorY, radius, 0, Math.PI * 2);
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = "rgba(0, 0, 0, 0.55)";
+      ctx.stroke();
+
+      // Anillo principal blanco (o verde al hacer pinza)
+      ctx.beginPath();
+      ctx.arc(cursorX, cursorY, radius, 0, Math.PI * 2);
+      ctx.lineWidth = 3.5;
       ctx.strokeStyle = hand.gesture === "PINZA" ? "#4ade80" : "#ffffff";
       ctx.stroke();
 
