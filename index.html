@@ -1,1212 +1,1055 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>DRAWO — Aprende a dibujar</title>
-<style>
-:root {
-  --bg:#f5f6fa; --card:#fff; --ink:#242638; --muted:#777b8e;
-  --primary:#7057df; --primary2:#5941c4; --green:#38b889;
-  --line:#e8e8f0; --yellow:#ffd76a; --red:#e76b75;
-}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,Arial,sans-serif}
-button,input{font:inherit}
-button{cursor:pointer;border:0}
-.topbar{height:68px;background:white;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 5%;position:sticky;top:0;z-index:5}
-.logo{font-size:25px;font-weight:950;letter-spacing:1px;color:var(--primary)}
-.stats{display:flex;gap:17px;font-weight:750;font-size:14px}
-.stat{white-space:nowrap}
-main{max-width:1050px;margin:auto;padding:25px 20px 100px}
-.panel{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px;margin-bottom:18px;box-shadow:0 4px 16px #2221}
-h1,h2,h3,p{margin-top:0}
-h1{font-size:30px;margin-bottom:8px}
-h2{font-size:23px}
-h3{font-size:18px}
-p{line-height:1.55}
-.muted{color:var(--muted)}
-.small{font-size:13px}
-.btn{padding:12px 18px;border-radius:12px;background:var(--primary);color:white;font-weight:800;transition:.15s}
-.btn:hover{background:var(--primary2);transform:translateY(-1px)}
-.btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
-.btn.secondary{background:#efedfc;color:var(--primary)}
-.btn.ghost{background:#f0f1f6;color:var(--ink)}
-.btn.danger{background:#fff0f0;color:#bd3f4b}
-.btn.green{background:var(--green)}
-.btnrow{display:flex;gap:10px;flex-wrap:wrap;margin-top:15px}
-.hidden{display:none!important}
-.hero{padding:32px;background:linear-gradient(135deg,#eeeaff,#fff);border-radius:22px;display:flex;gap:22px;align-items:center;margin-bottom:20px}
-.mascot{width:90px;height:90px;flex-shrink:0;border-radius:24px;background:#e2dcff;display:grid;place-items:center;font-size:53px}
-.dialogue{background:white;border:1px solid var(--line);border-radius:15px;padding:14px 16px;margin:12px 0}
-.dialogue b{color:var(--primary)}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}
-.stage-card,.lesson-card{border:1px solid var(--line);border-radius:17px;padding:17px;background:white}
-.stage-card.locked{opacity:.55}
-.lesson-card{display:flex;justify-content:space-between;align-items:center;gap:10px}
-.lesson-card button{flex-shrink:0}
-.tag{display:inline-block;padding:5px 9px;border-radius:20px;background:#efedfc;color:var(--primary);font-size:12px;font-weight:800}
-.progress{height:10px;background:#ececf3;border-radius:20px;overflow:hidden;margin:12px 0}
-.progress>div{height:100%;background:var(--green);width:0;transition:width .2s}
-.activity-head{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
-.activity-number{color:var(--primary);font-weight:850}
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>PAX Vision - Diagnóstico y Detección de Manos</title>
+  <style>
+    :root {
+      --bg-main: #090d16;
+      --bg-panel: #111827;
+      --bg-card: rgba(15, 23, 42, 0.84);
+      --border: #1f2937;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --vr: #6366f1;
+      --ok: #10b981;
+      --warn: #f59e0b;
+      --err: #ef4444;
+    }
 
-.canvas-layout{display:flex;gap:20px;flex-wrap:wrap;align-items:flex-start}
-.canvas-container-main{flex:1;min-width:300px}
-.layers-panel{width:240px;background:#f9f9fc;border:1px solid var(--line);border-radius:14px;padding:14px}
-.layer-item{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;background:white;border:1px solid var(--line);border-radius:8px;margin-bottom:8px;font-size:13px;cursor:pointer}
-.layer-item.active{border-color:var(--primary);background:#efedfc;font-weight:700}
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
 
-.canvas-wrap{
- background:#fff;border:2px solid var(--line);border-radius:16px;
- overflow:hidden;touch-action:none;position:relative;
-}
-canvas{display:block;width:100%;height:auto;aspect-ratio:4/3;touch-action:none;cursor:crosshair}
-#demoCanvas{
- position:absolute;inset:0;width:100%;height:100%;
- pointer-events:none;z-index:2;aspect-ratio:4/3;
-}
-.trazo-demo{
- position:absolute;z-index:3;pointer-events:none;
- font-size:34px;line-height:1;
- transform:translate(-25%,-85%);
- filter:drop-shadow(0 2px 2px #0003);
- will-change:left,top;
-}
-.trazo-demo.idle{animation:trazoIdle .8s ease-in-out infinite alternate}
-@keyframes trazoIdle{
- from{margin-top:-2px;transform:translate(-25%,-85%) rotate(-5deg)}
- to{margin-top:3px;transform:translate(-25%,-85%) rotate(5deg)}
-}
+    html, body {
+      width: 100%;
+      height: 100dvh;
+      background: var(--bg-main);
+      color: var(--text);
+      overflow: hidden;
+    }
 
-.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0}
-.tool{background:#f1f1f7;padding:9px 11px;border-radius:10px;display:flex;align-items:center;gap:7px;font-size:13px}
-.tool input[type=range]{width:90px}
-.tool input[type=color]{width:32px;height:27px;border:0;padding:0;background:none}
-.check-result{padding:13px 15px;border-radius:13px;margin-top:13px;background:#f2f0ff}
-.check-result.good{background:#e8f8f1}
-.check-result.bad{background:#fff1ef}
-.bottomnav{position:fixed;bottom:0;left:0;right:0;background:white;border-top:1px solid var(--line);display:flex;justify-content:center;gap:8px;padding:9px;z-index:8}
-.bottomnav button{background:transparent;color:var(--muted);padding:9px 17px;border-radius:12px;font-weight:750}
-.bottomnav button.active{background:#efedfc;color:var(--primary)}
-input[type=text]{width:100%;padding:13px;border:1px solid var(--line);border-radius:11px;outline-color:var(--primary)}
-hr{border:0;border-top:1px solid var(--line);margin:18px 0}
-.setting-row{display:flex;justify-content:space-between;align-items:center;gap:15px;padding:14px 0;border-bottom:1px solid var(--line)}
-.setting-row:last-child{border:0}
-</style>
+    .app {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100dvh;
+      max-width: 100vw;
+      overflow: hidden;
+    }
+
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .brand {
+      font-size: 1rem;
+      font-weight: 800;
+      letter-spacing: 1.5px;
+      white-space: nowrap;
+    }
+
+    .brand span {
+      color: var(--accent);
+    }
+
+    .btn-diag-toggle {
+      padding: 5px 10px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      border-radius: 6px;
+      border: 1px solid #334155;
+      background: #1e293b;
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .diagnostics {
+      background: #0d1320;
+      border-bottom: 1px solid var(--border);
+      padding: 8px 12px;
+      font-size: 0.72rem;
+      flex-shrink: 0;
+    }
+
+    .diagnostics.collapsed {
+      display: none;
+    }
+
+    .diag-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 6px 12px;
+    }
+
+    .diag-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      background: rgba(30, 41, 59, 0.45);
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid rgba(148, 163, 184, 0.14);
+    }
+
+    .diag-label {
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .diag-val {
+      font-weight: 700;
+      text-align: right;
+      word-break: break-word;
+    }
+
+    .st-ok { color: var(--ok); }
+    .st-warn { color: var(--warn); }
+    .st-err { color: var(--err); }
+    .st-info { color: var(--accent); }
+
+    .error-banner {
+      margin-top: 6px;
+      padding: 6px 10px;
+      border-radius: 6px;
+      background: rgba(239, 68, 68, 0.16);
+      border: 1px solid rgba(239, 68, 68, 0.5);
+      color: #fecaca;
+      font-size: 0.74rem;
+      line-height: 1.35;
+    }
+
+    .error-banner.hidden {
+      display: none;
+    }
+
+    .viewport {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      min-height: 0;
+      background: #000;
+      overflow: hidden;
+    }
+
+    .video-source {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .single-view {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    .single-view.hidden {
+      display: none;
+    }
+
+    .single-view canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: contain;
+      background: #000;
+    }
+
+    .vr-view {
+      display: flex;
+      flex-direction: row;
+      width: 100%;
+      height: 100%;
+      min-width: 0;
+      overflow: hidden;
+      background: #000;
+    }
+
+    .vr-view.hidden {
+      display: none;
+    }
+
+    .vr-eye {
+      flex: 1 1 50%;
+      width: 50%;
+      min-width: 0;
+      height: 100%;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .vr-eye canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: contain;
+      background: #000;
+    }
+
+    .vr-divider {
+      width: 2px;
+      height: 100%;
+      background: #334155;
+      flex-shrink: 0;
+    }
+
+    .telemetry {
+      position: absolute;
+      bottom: 8px;
+      left: 8px;
+      right: 8px;
+      display: flex;
+      gap: 8px;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .hand-box {
+      flex: 1 1 0;
+      min-width: 0;
+      background: var(--bg-card);
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-size: 0.7rem;
+      line-height: 1.3;
+    }
+
+    .hand-title {
+      font-weight: 700;
+      color: var(--accent);
+      margin-bottom: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .gesture-text {
+      font-weight: 800;
+      color: #4ade80;
+    }
+
+    .controls {
+      display: flex;
+      gap: 8px;
+      padding: 8px 12px;
+      background: var(--bg-panel);
+      border-top: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .ctrl-btn {
+      flex: 1 1 0;
+      min-width: 0;
+      padding: 10px 8px;
+      border-radius: 8px;
+      border: none;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.08s ease, opacity 0.2s ease;
+    }
+
+    .ctrl-btn:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+
+    .ctrl-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    #btn-camera {
+      background: var(--accent);
+      color: #061322;
+    }
+
+    #btn-switch-cam {
+      background: #1e293b;
+      color: var(--text);
+      border: 1px solid #334155;
+    }
+
+    #btn-vr {
+      background: #1e1b4b;
+      color: #e0e7ff;
+      border: 1px solid var(--vr);
+    }
+
+    #btn-vr.active {
+      background: var(--vr);
+      color: #ffffff;
+    }
+  </style>
 </head>
 <body>
-<header class="topbar">
-  <div class="logo">DRAWO</div>
-  <div class="stats">
-    <div class="stat">⭐ <span id="xp">0</span> XP</div>
-    <div class="stat">🔥 <span id="streak">0</span></div>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">PAX <span>VISION</span></div>
+      <button id="btn-toggle-diag" class="btn-diag-toggle" type="button">Diagnóstico</button>
+    </header>
+
+    <section id="diagnostics-panel" class="diagnostics" aria-label="Diagnóstico técnico">
+      <div class="diag-grid">
+        <div class="diag-item">
+          <span class="diag-label">Contexto seguro:</span>
+          <span id="diag-secure" class="diag-val st-warn">Comprobando...</span>
+        </div>
+        <div class="diag-item">
+          <span class="diag-label">API Cámara:</span>
+          <span id="diag-api" class="diag-val st-warn">Comprobando...</span>
+        </div>
+        <div class="diag-item">
+          <span class="diag-label">Cámara:</span>
+          <span id="diag-cam" class="diag-val st-info">Inactiva</span>
+        </div>
+        <div class="diag-item">
+          <span class="diag-label">MediaPipe:</span>
+          <span id="diag-mp" class="diag-val st-info">Iniciando...</span>
+        </div>
+        <div class="diag-item">
+          <span class="diag-label">Detección manos:</span>
+          <span id="diag-hands" class="diag-val st-info">Sin iniciar</span>
+        </div>
+      </div>
+      <div id="error-banner" class="error-banner hidden" role="alert"></div>
+    </section>
+
+    <main class="viewport">
+      <video id="video-source" class="video-source" autoplay playsinline muted></video>
+
+      <div id="single-view" class="single-view">
+        <canvas id="canvas-single"></canvas>
+      </div>
+
+      <div id="vr-view" class="vr-view hidden">
+        <div class="vr-eye">
+          <canvas id="canvas-vr-left"></canvas>
+        </div>
+        <div class="vr-divider"></div>
+        <div class="vr-eye">
+          <canvas id="canvas-vr-right"></canvas>
+        </div>
+      </div>
+
+      <div class="telemetry">
+        <div class="hand-box" id="hand-card-0">
+          <div class="hand-title">Mano 1: <span class="h-side">--</span></div>
+          <div>Gesto: <span class="gesture-text h-gesture">---</span></div>
+          <div>Palma X,Y: <span class="h-pos">0.00, 0.00</span></div>
+          <div>Mov ΔX,ΔY: <span class="h-mov">0.00, 0.00</span></div>
+        </div>
+        <div class="hand-box" id="hand-card-1">
+          <div class="hand-title">Mano 2: <span class="h-side">--</span></div>
+          <div>Gesto: <span class="gesture-text h-gesture">---</span></div>
+          <div>Palma X,Y: <span class="h-pos">0.00, 0.00</span></div>
+          <div>Mov ΔX,ΔY: <span class="h-mov">0.00, 0.00</span></div>
+        </div>
+      </div>
+    </main>
+
+    <footer class="controls">
+      <button id="btn-camera" class="ctrl-btn" type="button">Iniciar cámara</button>
+      <button id="btn-switch-cam" class="ctrl-btn" type="button" disabled>Cámara trasera</button>
+      <button id="btn-vr" class="ctrl-btn" type="button">Modo VR: OFF</button>
+    </footer>
   </div>
-</header>
-<main id="app"></main>
-<nav class="bottomnav hidden" id="nav">
-  <button data-page="home" class="active">⌂ Inicio</button>
-  <button data-page="route">▤ Recorrido</button>
-  <button data-page="freeCanvas">✍️ Lienzo Libre</button>
-  <button data-page="profile">◉ Perfil</button>
-  <button data-page="settings">⚙ Ajustes</button>
-</nav>
-<input type="file" id="imageUpload" accept="image/*" class="hidden">
 
-<script>
-(() => {
-"use strict";
+  <script type="module">
+    import {
+      FilesetResolver,
+      HandLandmarker
+    } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm";
 
-const KEY = "drawo_beta3_local";
-const app = document.getElementById("app");
-const nav = document.getElementById("nav");
+    const WASM_ROOT = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
+    const MODEL_URL =
+      "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
 
-const lessonNames = [
- "Conociendo el dibujo",
- "Las líneas rectas",
- "Las líneas curvas",
- "La presión del lápiz",
- "Precisión y coordinación",
- "Combinando trazos",
- "Mi primer gran dibujo"
-];
+    export class PAXVision {
+      constructor(options = {}) {
+        this.maxHands = options.maxHands ?? 2;
+        this.facingMode = options.facingMode ?? "environment";
+        this.minDetectionConfidence = options.minDetectionConfidence ?? 0.6;
+        this.minPresenceConfidence = options.minPresenceConfidence ?? 0.6;
+        this.minTrackingConfidence = options.minTrackingConfidence ?? 0.6;
 
-const activities = [
- [
-  ["Aprende","Conociendo el dibujo","Un dibujo puede construirse con líneas, formas y colores. Observa cómo se combinan para crear algo nuevo.","lines"],
-  ["Practica","Tus primeros trazos","Dibuja al menos cinco trazos libres. No necesitas hacer una figura perfecta.","five"],
-  ["Experimenta","Formas básicas","Prueba a dibujar círculos, cuadrados y triángulos. ¡Son piezas fundamentales del dibujo!","shapes"],
-  ["Crea","Una pequeña composición","Combina líneas y formas para inventar un dibujo sencillo. No hay una única respuesta correcta.","creative"],
-  ["Finaliza","Combinando elementos","Haz una composición que incluya líneas rectas, curvas y formas geométricas.","variety"]
- ],
- [
-  ["Aprende","Las líneas rectas","Las líneas rectas pueden ser horizontales, verticales o diagonales. Observa los ejemplos.","directions"],
-  ["Practica","Líneas horizontales","Dibuja tres líneas que vayan de izquierda a derecha.","horizontal"],
-  ["Experimenta","Paralelas y diagonales","Dibuja cuatro líneas paralelas y luego cuatro líneas diagonales.","parallel"],
-  ["Crea","Construye una casa","Usa líneas rectas para crear una casa con paredes, techo, puerta y ventanas.","house"],
-  ["Finaliza","Tres direcciones","Crea una composición que incluya líneas horizontales, verticales y diagonales.","allDirections"]
- ],
- [
-  ["Aprende","Las líneas curvas","A diferencia de las rectas, las curvas cambian de dirección suavemente. Pueden formar ondas, arcos y espirales.","curves"],
-  ["Practica","Dibuja curvas","Dibuja al menos cinco líneas curvas.","fiveCurves"],
-  ["Experimenta","Ondas, arcos y espirales","Prueba dos ondas, dos arcos y dos espirales.","curveTypes"],
-  ["Crea","Un océano de líneas","Imagina un océano y represéntalo con ondas, curvas y algunos detalles.","ocean"],
-  ["Finaliza","Composición de curvas","Haz un dibujo que combine al menos tres tipos de líneas curvas.","curveVariety"]
- ],
- [
-  ["Aprende","La intensidad del trazo","Puedes conseguir trazos suaves o fuertes cambiando la opacidad y el tamaño del pincel.","opacity"],
-  ["Practica","Tres intensidades","Dibuja tres líneas: una suave, una intermedia y una intensa. Cambia la opacidad entre ellas.","intensity"],
-  ["Experimenta","Escala de intensidad","Intenta crear cinco niveles diferentes de intensidad en tus trazos.","fiveLevels"],
-  ["Crea","Una esfera con volumen","Dibuja una esfera e intenta sugerir luz y sombra usando distintas intensidades.","sphere"],
-  ["Finaliza","Un objeto con luces y sombras","Dibuja un objeto sencillo y utiliza diferentes intensidades para darle volumen.","shading"]
- ],
- [
-  ["Aprende","Precisión y coordinación","Seguir puntos y caminos ayuda a controlar mejor el movimiento de tu mano.","points"],
-  ["Practica","Conecta los puntos","Sigue los puntos guía que aparecen en el lienzo para completar el ejercicio.","path"],
-  ["Experimenta","Círculos controlados","Intenta seguir los puntos y dibujar tres círculos de tamaño parecido.","circles"],
-  ["Crea","Construye una figura","Usa los puntos y guías para construir una figura sencilla.","guided"],
-  ["Finaliza","Un recorrido de trazos","Crea un dibujo utilizando los puntos de referencia como apoyo.","route"]
- ],
- [
-  ["Aprende","Combinando trazos","Las figuras más interesantes pueden construirse combinando líneas rectas y curvas.","combine"],
-  ["Practica","Tres formas combinadas","Crea tres formas distintas usando líneas rectas y curvas.","threeCombined"],
-  ["Experimenta","Inventa objetos","Combina círculos, líneas rectas y curvas para inventar tres objetos.","objects"],
-  ["Crea","Un cohete","Construye un cohete usando formas geométricas y distintos tipos de líneas.","rocket"],
-  ["Finaliza","Tu propia creación","Haz un dibujo libre que combine varios tipos de trazos y formas.","freeCombined"]
- ],
- [
-  ["Aprende","Todo lo que aprendiste","Repasemos: líneas rectas, curvas, formas, control del trazo e intensidad.","review"],
-  ["Practica","Calentamiento","Dibuja una línea recta, una curva, un círculo y una figura formada por varios trazos.","warmup"],
-  ["Experimenta","Tu espacio de pruebas","Prueba diferentes tamaños, colores y combinaciones de trazos.","freeTest"],
-  ["Crea","Una obra propia","Elige un tema y prepara tu dibujo. Puede ser un paisaje, un personaje, un animal o cualquier idea tuya.","finalCreate"],
-  ["Finaliza","Mi primer gran dibujo","¡Llegó el momento! Crea una obra que reúna lo aprendido en esta etapa.","finalWork"]
- ]
-];
+        this.onMediaPipeState = options.onMediaPipeState ?? (() => {});
+        this.onCameraState = options.onCameraState ?? (() => {});
+        this.onHandsUpdate = options.onHandsUpdate ?? (() => {});
+        this.onError = options.onError ?? (() => {});
 
-const demos = {
- lines:{separate:true,paths:[[[.15,.28],[.85,.28]],[[.15,.50],[.85,.50]],[[.15,.72],[.85,.72]]]},
- five:{separate:true,paths:[[[.15,.24],[.38,.20]],[[.24,.39],[.52,.39]],[[.15,.55],[.43,.62]],[[.55,.24],[.80,.33]],[[.55,.63],[.84,.73]]]},
- shapes:{paths:[[[.18,.36],[.30,.18],[.42,.36],[.18,.36]],[[.55,.20],[.79,.20],[.79,.45],[.55,.45],[.55,.20]],[[.32,.78],[.49,.52],[.66,.78],[.32,.78]]]},
- creative:{paths:[[[.15,.62],[.15,.40],[.30,.40],[.30,.62],[.15,.62]],[[.56,.30],[.68,.18],[.80,.30]],[[.12,.80],[.35,.80],[.53,.68],[.78,.80]]]},
- variety:{paths:[[[.12,.25],[.42,.25]],[[.56,.25],[.85,.25]],[[.12,.50],[.25,.38],[.38,.50],[.51,.38],[.64,.50]],[[.30,.76],[.43,.62],[.56,.76],[.69,.62],[.82,.76]]]},
- directions:{separate:true,paths:[[[.15,.28],[.85,.28]],[[.50,.15],[.50,.85]],[[.18,.80],[.82,.20]]]},
- horizontal:{separate:true,paths:[[[.15,.30],[.85,.30]],[[.15,.50],[.85,.50]],[[.15,.70],[.85,.70]]]},
- parallel:{paths:[[[.15,.24],[.68,.24]],[[.15,.36],[.68,.36]],[[.15,.48],[.68,.48]],[[.28,.75],[.56,.58]],[[.45,.84],[.73,.67]]]},
- house:{paths:[[[.20,.48],[.50,.20],[.80,.48]],[[.27,.46],[.27,.78],[.73,.78],[.73,.46]],[[.44,.78],[.44,.59],[.56,.59],[.56,.78]],[[.34,.54],[.42,.54],[.42,.63],[.34,.63],[.34,.54]],[[.59,.54],[.67,.54],[.67,.63],[.59,.63],[.59,.54]]]},
- allDirections:{paths:[[[.14,.26],[.47,.26]],[[.30,.38],[.30,.78]],[[.54,.72],[.83,.40]],[[.56,.20],[.83,.20]]]},
- curves:{separate:true,paths:[[[.12,.48],[.24,.22],[.40,.22],[.50,.48],[.62,.74],[.78,.74],[.88,.48]],[[.15,.78],[.30,.68],[.45,.78],[.60,.68],[.85,.78]]]},
- fiveCurves:{separate:true,paths:[[[.12,.30],[.22,.16],[.34,.42],[.46,.30]],[[.54,.30],[.66,.16],[.78,.42],[.88,.30]],[[.15,.56],[.30,.40],[.45,.56]],[[.55,.56],[.70,.40],[.85,.56]],[[.25,.80],[.38,.64],[.51,.80],[.64,.64],[.77,.80]]]},
- curveTypes:{paths:[[[.12,.30],[.22,.16],[.32,.40],[.42,.30],[.52,.40],[.62,.30]],[[.16,.70],[.30,.48],[.44,.70]],[[.62,.72],[.70,.52],[.82,.58],[.84,.72],[.72,.80],[.62,.72]]]},
- ocean:{paths:[[[.10,.34],[.22,.25],[.34,.34],[.46,.25],[.58,.34],[.70,.25],[.82,.34]],[[.10,.52],[.22,.43],[.34,.52],[.46,.43],[.58,.52],[.70,.43],[.82,.52]],[[.10,.70],[.22,.61],[.34,.70],[.46,.61],[.58,.70],[.70,.61],[.82,.70]],[[.72,.18],[.72,.10],[.80,.10],[.80,.18],[.72,.18]]]},
- curveVariety:{paths:[[[.12,.30],[.24,.18],[.36,.30],[.48,.18],[.60,.30]],[[.18,.66],[.32,.46],[.46,.66]],[[.64,.72],[.72,.54],[.82,.58],[.84,.70],[.72,.78],[.64,.72]]]},
- opacity:{separate:true,paths:[[[.15,.30],[.85,.30]],[[.15,.50],[.85,.50]],[[.15,.70],[.85,.70]]]},
- intensity:{separate:true,paths:[[[.15,.30],[.85,.30]],[[.15,.50],[.85,.50]],[[.15,.70],[.85,.70]]]},
- fiveLevels:{separate:true,paths:[[[.12,.20],[.88,.20]],[[.12,.35],[.88,.35]],[[.12,.50],[.88,.50]],[[.12,.65],[.88,.65]],[[.12,.80],[.88,.80]]]},
- sphere:{paths:[[[.50,.18],[.64,.21],[.75,.31],[.81,.45],[.79,.61],[.70,.74],[.50,.81],[.31,.74],[.21,.61],[.19,.45],[.25,.31],[.36,.21],[.50,.18]],[[.30,.58],[.38,.45],[.50,.40]],[[.34,.68],[.48,.60],[.62,.58]],[[.48,.75],[.62,.70]]]},
- shading:{paths:[[[.28,.68],[.28,.42],[.48,.30],[.68,.42],[.68,.68],[.48,.78],[.28,.68]],[[.38,.42],[.48,.36],[.58,.42]],[[.34,.58],[.48,.52],[.62,.58]],[[.40,.70],[.50,.66],[.60,.70]]]},
- points:{paths:[[[.18,.28],[.48,.18],[.78,.34],[.65,.72],[.30,.78],[.18,.28]]]},
- path:{paths:[[[.15,.70],[.30,.50],[.45,.60],[.60,.35],[.75,.50],[.85,.25]]]},
- circles:{separate:true,paths:[[[.30,.42],[.34,.30],[.46,.25],[.58,.31],[.63,.44],[.56,.57],[.43,.60],[.31,.54],[.30,.42]],[[.62,.40],[.67,.28],[.79,.26],[.86,.37],[.84,.50],[.72,.56],[.62,.48],[.62,.40]],[[.37,.72],[.42,.62],[.52,.60],[.62,.68],[.60,.80],[.48,.84],[.38,.78],[.37,.72]]]},
- guided:{paths:[[[.50,.17],[.50,.80]],[[.20,.48],[.80,.48]],[[.30,.34],[.70,.34],[.70,.66],[.30,.66],[.30,.34]],[[.30,.34],[.50,.20],[.70,.34]]]},
- route:{paths:[[[.12,.72],[.28,.72],[.40,.55],[.55,.55],[.68,.34],[.86,.34]],[[.28,.72],[.28,.48],[.42,.38],[.55,.48]],[[.55,.55],[.68,.70],[.84,.70]]]},
- combine:{paths:[[[.18,.70],[.50,.20],[.82,.70]],[[.18,.70],[.82,.70]],[[.18,.70],[.32,.83],[.68,.83],[.82,.70]]]},
- threeCombined:{paths:[[[.14,.32],[.27,.18],[.40,.32],[.27,.46],[.14,.32]],[[.52,.20],[.78,.20],[.78,.44],[.52,.44],[.52,.20]],[[.48,.76],[.62,.54],[.78,.76],[.48,.76]]]},
- objects:{paths:[[[.18,.38],[.27,.27],[.36,.38],[.36,.58],[.18,.58],[.18,.38]],[[.48,.30],[.72,.30],[.72,.62],[.48,.62],[.48,.30]],[[.68,.76],[.76,.64],[.84,.76],[.84,.84],[.68,.84],[.68,.76]]]},
- rocket:{paths:[[[.50,.15],[.68,.42],[.68,.70],[.32,.70],[.32,.42],[.50,.15]],[[.32,.56],[.20,.76],[.32,.68]],[[.68,.56],[.80,.76],[.68,.68]],[[.43,.70],[.50,.86],[.57,.70]],[[.43,.43],[.50,.35],[.57,.43],[.50,.51],[.43,.43]]]},
- freeCombined:{paths:[[[.16,.68],[.30,.48],[.42,.68],[.54,.48],[.66,.68]],[[.28,.30],[.48,.18],[.68,.30]],[[.28,.30],[.28,.48],[.68,.48],[.68,.30]]]},
- review:{separate:true,paths:[[[.12,.25],[.40,.25]],[[.48,.25],[.58,.16],[.68,.34],[.78,.25]],[[.18,.62],[.24,.50],[.36,.50],[.42,.62],[.36,.74],[.24,.74],[.18,.62]],[[.58,.72],[.68,.52],[.80,.72],[.58,.72]]]},
- warmup:{separate:true,paths:[[[.12,.25],[.42,.25]],[[.52,.25],[.62,.16],[.72,.34],[.82,.25]],[[.20,.62],[.28,.50],[.40,.62],[.28,.74],[.20,.62]],[[.58,.55],[.78,.55],[.78,.76],[.58,.76],[.58,.55]]]},
- freeTest:{paths:[[[.15,.30],[.35,.30],[.35,.48],[.15,.48],[.15,.30]],[[.52,.28],[.62,.18],[.72,.38],[.82,.28]],[[.18,.72],[.32,.62],[.46,.72],[.60,.62],[.74,.72]]]},
- finalCreate:{paths:[[[.18,.70],[.18,.48],[.34,.32],[.50,.48],[.50,.70],[.18,.70]],[[.62,.32],[.70,.20],[.78,.32]],[[.62,.32],[.62,.52],[.78,.52],[.78,.32]],[[.12,.82],[.88,.82]]]},
- finalWork:{paths:[[[.18,.72],[.18,.42],[.50,.20],[.82,.42],[.82,.72]],[[.28,.72],[.28,.48],[.72,.48],[.72,.72]],[[.40,.72],[.40,.58],[.60,.58],[.60,.72]],[[.12,.82],[.88,.82]]]}
-};
+        this.landmarker = null;
+        this.mediaPipeReady = false;
+        this.delegateUsed = null;
 
-let data = loadData();
-let page = "home";
-let currentLesson = 0;
-let currentActivity = 0;
-let drawing = false;
-let toolMode = "brush";
-let currentStroke = null;
-let canvas = null;
-let ctx = null;
-let demoCanvas = null;
-let demoCtx = null;
-let uploadedImage = null;
-let demoFrame = null;
-let demoLoopTimer = null;
-let demoPlaying = false;
+        this.video = null;
+        this.stream = null;
+        this.cameraActive = false;
+        this.lastVideoTime = -1;
+        this.rafId = null;
 
-// Sistema de Capas
-let layers = [
- { id: 1, name: "Capa 1", visible: true, strokes: [], redoStack: [] }
-];
-let activeLayerId = 1;
+        this.prevPalms = {
+          Left: null,
+          Right: null,
+          Hand_0: null,
+          Hand_1: null
+        };
+      }
 
-function loadData(){
- try {
-  const d = JSON.parse(localStorage.getItem(KEY));
-  if(d && d.version === 3) return d;
- } catch(e){}
- return {
-  version:3, profile:null, xp:0, streak:0, lastDay:"",
-  completed:[], lessonProgress:{}, accountExists:false
- };
-}
-function save(){
- localStorage.setItem(KEY,JSON.stringify(data));
- updateStats();
-}
-function updateStats(){
- const xpEl = document.getElementById("xp");
- const streakEl = document.getElementById("streak");
- if(xpEl) xpEl.textContent=data.xp;
- if(streakEl) streakEl.textContent=data.streak;
-}
-function today(){return new Date().toISOString().slice(0,10)}
-function updateStreak(){
- const t=today();
- if(data.lastDay!==t){
-  const y=new Date(Date.now()-86400000).toISOString().slice(0,10);
-  data.streak=data.lastDay===y?data.streak+1:1;
-  data.lastDay=t;
- }
-}
-function mascot(name,face){
- return `<div class="mascot">${face||"✏️"}</div>`;
-}
-function showWelcome(){
- nav.classList.add("hidden");
- app.innerHTML=`
- <section class="hero">
-  ${mascot("Trazo","✏️")}
-  <div><h1>¡Bienvenido a DRAWO!</h1>
-  <p>Aprende a dibujar. Un trazo a la vez.</p>
-  <div class="dialogue"><b>Trazo:</b> ¡Hola! Yo te voy a acompañar mientras aprendes a dibujar. Primero, dime cómo te llamas.</div>
-  </div>
- </section>
- <section class="panel">
-  <h2>Tu perfil</h2>
-  <p class="muted">Esta beta guarda tu perfil y progreso en este navegador.</p>
-  <label for="profileName">¿Cómo quieres que te llamemos?</label>
-  <input id="profileName" type="text" maxlength="20" placeholder="Escribe tu nombre">
-  <div class="btnrow"><button class="btn" id="createProfile">Comenzar</button></div>
-  ${data.profile?`<hr><p>Ya existe un perfil local: <b>${escapeHTML(data.profile)}</b></p><button class="btn secondary" id="continueProfile">Continuar con este perfil</button>`:""}
- </section>`;
- document.getElementById("createProfile").onclick=()=>{
-  const n=document.getElementById("profileName").value.trim();
-  if(!n){alert("Escribe un nombre para continuar.");return}
-  data.profile=n;data.accountExists=true;updateStreak();save();showPage("home");
- };
- const cont=document.getElementById("continueProfile");
- if(cont)cont.onclick=()=>{updateStreak();save();showPage("home")};
-}
-function escapeHTML(s){
- return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-}
-function showPage(p){
- stopDemo();
- page=p;
- nav.classList.remove("hidden");
- nav.querySelectorAll("button").forEach(b=>b.classList.toggle("active",b.dataset.page===p));
- if(p==="home")renderHome();
- if(p==="route")renderRoute();
- if(p==="freeCanvas")renderFreeCanvas();
- if(p==="profile")renderProfile();
- if(p==="settings")renderSettings();
-}
-function renderHome(){
- const done=data.completed.length;
- app.innerHTML=`
- <section class="hero">
-  ${mascot("Trazo","✏️")}
-  <div><h1>¡Hola, ${escapeHTML(data.profile)}!</h1>
-  <p>¿Listo para seguir dibujando? Trazo tiene una nueva actividad para ti.</p>
-  <span class="tag">Etapa 1 · Primeros trazos</span></div>
- </section>
- <section class="panel">
-  <h2>Tu recorrido</h2>
-  <p class="muted">Tu primera etapa tiene siete lecciones y cada una contiene cinco actividades.</p>
-  <div class="progress"><div style="width:${done/7*100}%"></div></div>
-  <p><b>${done} de 7</b> lecciones completadas</p>
-  <button class="btn" id="continueLesson">${done===7?"Repasar recorrido":"Continuar aprendiendo"}</button>
- </section>`;
- document.getElementById("continueLesson").onclick=()=>{
-  const i=firstIncomplete();
-  if(i<0){renderRoute();return}
-  startLesson(i);
- };
-}
-function firstIncomplete(){
- for(let i=0;i<7;i++)if(!data.completed.includes(i))return i;
- return -1;
-}
-function renderRoute(){
- const done=data.completed.length;
- app.innerHTML=`
- <section class="panel">
-  <h1>Tu recorrido</h1>
-  <p class="muted">Etapa 1 de 10 · Primeros trazos</p>
-  <div class="progress"><div style="width:${done/7*100}%"></div></div>
-  <p><b>${done}/7</b> lecciones completadas</p>
-  <div class="grid" id="lessonList"></div>
- </section>`;
- const list=document.getElementById("lessonList");
- lessonNames.forEach((name,i)=>{
-  const complete=data.completed.includes(i);
-  const unlocked=i===0||data.completed.includes(i-1);
-  const card=document.createElement("div");
-  card.className="lesson-card";
-  card.innerHTML=`<div><span class="tag">${complete?"Completada":unlocked?"Disponible":"Bloqueada"}</span><h3 style="margin:9px 0 3px">${i+1}. ${name}</h3><p class="muted small">${complete?"¡Buen trabajo!":unlocked?"5 actividades":"Completa la lección anterior"}</p></div><button class="btn ${complete?"secondary":""}" ${unlocked?"":"disabled"}>${complete?"Repasar": "Entrar"}</button>`;
-  card.querySelector("button").onclick=()=>startLesson(i);
-  list.appendChild(card);
- });
-}
-function renderProfile(){
- const done=data.completed.length;
- app.innerHTML=`
- <section class="panel">
-  <h1>Mi perfil</h1>
-  <div class="hero" style="margin:0">
-   ${mascot("Trazo","✏️")}
-   <div><h2>${escapeHTML(data.profile)}</h2><p class="muted">Aprendiz de DRAWO</p></div>
-  </div>
- </section>
- <section class="panel">
-  <h2>Mis estadísticas</h2>
-  <div class="grid">
-   <div class="stage-card"><h2>⭐ ${data.xp}</h2><p class="muted">Experiencia</p></div>
-   <div class="stage-card"><h2>🔥 ${data.streak}</h2><p class="muted">Racha de días</p></div>
-   <div class="stage-card"><h2>${done}/7</h2><p class="muted">Lecciones terminadas</p></div>
-  </div>
- </section>`;
-}
-function renderSettings(){
- app.innerHTML=`
- <section class="panel">
-  <h1>Configuración</h1>
-  <div class="setting-row"><div><b>Perfil</b><div class="muted small">${escapeHTML(data.profile)}</div></div><span>👤</span></div>
-  <div class="setting-row"><div><b>Reiniciar progreso</b><div class="muted small">Vuelve a comenzar las lecciones desde cero.</div></div><button class="btn secondary" id="resetProgress">Reiniciar</button></div>
-  <div class="setting-row"><div><b>Cerrar sesión</b><div class="muted small">Sal de tu perfil en este navegador.</div></div><button class="btn secondary" id="logout">Cerrar sesión</button></div>
-  <div class="setting-row"><div><b>Eliminar cuenta</b><div class="muted small">Elimina tu perfil local.</div></div><button class="btn danger" id="deleteAccount">Eliminar</button></div>
- </section>`;
- document.getElementById("resetProgress").onclick=()=>{
-  if(!confirm("¿Seguro que quieres reiniciar todas tus lecciones y tu experiencia?"))return;
-  data.xp=0;data.completed=[];data.lessonProgress={};data.streak=0;data.lastDay="";
-  save();alert("Tu progreso se ha reiniciado.");showPage("profile");
- };
- document.getElementById("logout").onclick=()=>{
-  if(!confirm("¿Quieres cerrar sesión?"))return;
-  stopDemo();nav.classList.add("hidden");showWelcome();
- };
- document.getElementById("deleteAccount").onclick=()=>{
-  if(!confirm("¿Eliminar tu perfil y todos los datos locales?"))return;
-  localStorage.removeItem(KEY);
-  data={version:3,profile:null,xp:0,streak:0,lastDay:"",completed:[],lessonProgress:{},accountExists:false};
-  nav.classList.add("hidden");showWelcome();
- };
-}
+      static checkEnvironment() {
+        const isSecure = Boolean(window.isSecureContext);
+        const hasMediaDevices = Boolean(navigator.mediaDevices);
+        const hasGetUserMedia = Boolean(
+          navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === "function"
+        );
+        return {
+          isSecure,
+          hasMediaDevices,
+          hasGetUserMedia,
+          ok: isSecure && hasMediaDevices && hasGetUserMedia
+        };
+      }
 
-function startLesson(i){
- if(i>0&&!data.completed.includes(i-1)&&!data.completed.includes(i)){
-  alert("Primero tienes que completar la lección anterior.");return;
- }
- currentLesson=i;
- currentActivity=0;
- resetLayers();
- renderActivityExplanation();
-}
+      async initMediaPipe() {
+        this.mediaPipeReady = false;
+        this.onMediaPipeState("loading", "Cargando WASM y modelo...");
 
-function resetLayers(){
- layers = [{ id: 1, name: "Capa 1", visible: true, strokes: [], redoStack: [] }];
- activeLayerId = 1;
- uploadedImage = null;
-}
+        let vision;
+        try {
+          vision = await FilesetResolver.forVisionTasks(WASM_ROOT);
+        } catch (err) {
+          const msg = `Error cargando archivos WASM de MediaPipe: ${err?.message || err}`;
+          this.onMediaPipeState("error", "Error WASM");
+          this.onError("mediapipe", msg);
+          return false;
+        }
 
-function renderActivityExplanation(){
- stopDemo();
- const a=activities[currentLesson][currentActivity];
- const n=currentActivity+1;
- const pct=(currentActivity/5)*100;
- app.innerHTML=`
- <section class="panel">
-  <div class="activity-head">
-   <div><span class="tag">Lección ${currentLesson+1} · ${escapeHTML(lessonNames[currentLesson])}</span>
-   <h1 style="margin-top:10px">${escapeHTML(a[1])}</h1></div>
-   <div class="activity-number">Actividad ${n}/5</div>
-  </div>
-  <div class="progress"><div style="width:${pct}%"></div></div>
-  <div style="margin:20px 0;">
-   <span class="tag" style="margin-bottom:10px">${escapeHTML(a[0])}</span>
-   <p style="font-size:16px;line-height:1.6">${escapeHTML(a[2])}</p>
-  </div>
-  <div id="activityExtra"></div>
-  <div class="btnrow" style="margin-top:25px">
-   <button class="btn" id="goToCanvas">Continuar →</button>
-   <button class="btn ghost" id="backRoute">Volver al recorrido</button>
-  </div>
- </section>`;
- document.getElementById("activityExtra").innerHTML=activityExtra(a[3]);
- document.getElementById("goToCanvas").onclick=renderActivityCanvas;
- document.getElementById("backRoute").onclick=()=>showPage("route");
-}
+        for (const delegate of ["GPU", "CPU"]) {
+          try {
+            this.onMediaPipeState("loading", `Inicializando (${delegate})...`);
+            this.landmarker = await HandLandmarker.createFromOptions(vision, {
+              baseOptions: {
+                modelAssetPath: MODEL_URL,
+                delegate
+              },
+              runningMode: "VIDEO",
+              numHands: this.maxHands,
+              minHandDetectionConfidence: this.minDetectionConfidence,
+              minHandPresenceConfidence: this.minPresenceConfidence,
+              minTrackingConfidence: this.minTrackingConfidence
+            });
 
-/* ZONA DE DIBUJO LIBRE */
-function renderFreeCanvas(){
- stopDemo();
- resetLayers();
- app.innerHTML=`
- <section class="panel">
-  <div class="activity-head">
-   <div><span class="tag">Espacio abierto</span>
-   <h1 style="margin-top:10px">Lienzo Libre</h1></div>
-  </div>
-  <p class="muted">Experimenta con los pinceles, el relleno, las capas y crea lo que quieras sin límites.</p>
- </section>
- <section class="panel">
-  <div class="activity-head"><h2>Tu estudio</h2><span class="muted small">Libre expresión</span></div>
-  <div class="tools">
-   <label class="tool">Color <input type="color" id="color" value="#242638"></label>
-   <label class="tool">Tamaño <input type="range" id="size" min="1" max="30" value="5"><span id="sizeValue">5</span></label>
-   <label class="tool">Opacidad <input type="range" id="opacity" min="10" max="100" value="100"><span id="opacityValue">100%</span></label>
-   <button class="btn ghost" id="brushBtn" style="background:#efedfc;color:var(--primary)">✏️ Pincel</button>
-   <button class="btn ghost" id="eraser">⌫ Borrador</button>
-   <button class="btn ghost" id="bucketBtn">🪣 Relleno</button>
-   <button class="btn ghost" id="undo">↶</button>
-   <button class="btn ghost" id="redo">↷</button>
-   <button class="btn ghost" id="clear">Limpiar</button>
-   <button class="btn ghost" id="upload">Subir imagen</button>
-  </div>
-  <div class="canvas-layout">
-   <div class="canvas-container-main">
-    <div class="canvas-wrap">
-     <canvas id="drawingCanvas" width="900" height="675"></canvas>
-    </div>
-   </div>
-   <div class="layers-panel">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-     <b>Capas</b>
-     <button class="btn" id="addLayerBtn" style="padding:4px 9px;font-size:12px">+ Nueva</button>
-    </div>
-    <div id="layersList"></div>
-   </div>
-  </div>
- </section>`;
- initCanvasCommon();
-}
+            this.delegateUsed = delegate;
+            this.mediaPipeReady = true;
+            this.onMediaPipeState("ready", `Listo (${delegate})`);
+            return true;
+          } catch (err) {
+            if (delegate === "CPU") {
+              const msg = `Error inicializando HandLandmarker (GPU y CPU fallaron): ${err?.message || err}`;
+              this.onMediaPipeState("error", "Error modelo");
+              this.onError("mediapipe", msg);
+              return false;
+            }
+          }
+        }
 
-function renderActivityCanvas(){
- stopDemo();
- toolMode = "brush";
- const a=activities[currentLesson][currentActivity];
- const n=currentActivity+1;
- const pct=(currentActivity/5)*100;
- app.innerHTML=`
- <section class="panel">
-  <div class="activity-head">
-   <div><span class="tag">Lección ${currentLesson+1} · ${escapeHTML(lessonNames[currentLesson])}</span>
-   <h1 style="margin-top:10px">${escapeHTML(a[1])}</h1></div>
-   <div class="activity-number">Actividad ${n}/5</div>
-  </div>
-  <div class="progress"><div style="width:${pct}%"></div></div>
-  <p class="muted">${escapeHTML(a[0])} · ${escapeHTML(a[2])}</p>
- </section>
- <section class="panel">
-  <div class="activity-head"><h2>Tu lienzo</h2><span class="muted small">Dibuja aquí</span></div>
-  <div class="tools">
-   <label class="tool">Color <input type="color" id="color" value="#242638"></label>
-   <label class="tool">Tamaño <input type="range" id="size" min="1" max="30" value="5"><span id="sizeValue">5</span></label>
-   <label class="tool">Opacidad <input type="range" id="opacity" min="10" max="100" value="100"><span id="opacityValue">100%</span></label>
-   <button class="btn ghost" id="brushBtn" style="background:#efedfc;color:var(--primary)">✏️ Pincel</button>
-   <button class="btn ghost" id="eraser">⌫ Borrador</button>
-   <button class="btn ghost" id="bucketBtn">🪣 Relleno</button>
-   <button class="btn ghost" id="undo">↶</button>
-   <button class="btn ghost" id="redo">↷</button>
-   <button class="btn ghost" id="clear">Limpiar</button>
-   <button class="btn ghost" id="upload">Subir dibujo</button>
-  </div>
-  <div class="canvas-layout">
-   <div class="canvas-container-main">
-    <div class="canvas-wrap">
-     <canvas id="drawingCanvas" width="900" height="675"></canvas>
-     <canvas id="demoCanvas" width="900" height="675"></canvas>
-     <div id="trazoDemo" class="trazo-demo hidden" aria-hidden="true">✏️</div>
-    </div>
-   </div>
-   <div class="layers-panel">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-     <b>Capas</b>
-     <button class="btn" id="addLayerBtn" style="padding:4px 9px;font-size:12px">+ Nueva</button>
-    </div>
-    <div id="layersList"></div>
-   </div>
-  </div>
-  <div class="btnrow" style="margin-top:18px">
-   <button class="btn secondary" id="demo">▶ Repetir demostración</button>
-   <button class="btn" id="check">Comprobar actividad</button>
-  </div>
-  <div id="feedback"></div>
- </section>
- <div class="btnrow">
-  <button class="btn ghost" id="backExplanation">← Volver a la explicación</button>
-  <button class="btn ghost" id="backLesson">Volver al recorrido</button>
- </div>`;
- initCanvasCommon();
+        return false;
+      }
 
- const demoBtn = document.getElementById("demo");
- if(demoBtn) demoBtn.onclick=playDemo;
- const checkBtn = document.getElementById("check");
- if(checkBtn) checkBtn.onclick=checkActivity;
- const backExp = document.getElementById("backExplanation");
- if(backExp) backExp.onclick=renderActivityExplanation;
- const backLes = document.getElementById("backLesson");
- if(backLes) backLes.onclick=()=>showPage("route");
+      async startCamera(videoElement, facingMode = null) {
+        if (facingMode === "environment" || facingMode === "user") {
+          this.facingMode = facingMode;
+        }
 
- requestAnimationFrame(()=>playDemo());
-}
+        const env = PAXVision.checkEnvironment();
+        if (!env.ok) {
+          const reasons = [];
+          if (!env.isSecure) reasons.push("window.isSecureContext es false (se requiere HTTPS o localhost)");
+          if (!env.hasMediaDevices) reasons.push("navigator.mediaDevices no disponible");
+          if (!env.hasGetUserMedia) reasons.push("getUserMedia no disponible");
+          const msg = `Contexto no seguro o API de cámara no disponible: ${reasons.join("; ")}.`;
+          this.onCameraState("error", "Bloqueado / Sin HTTPS");
+          this.onError("camera", msg);
+          return false;
+        }
 
-function activityExtra(type){
- const examples={
-  lines:"<p>Observa: una línea puede ser corta, larga, fina o gruesa.</p>",
-  directions:"<p><b>Horizontal:</b> — &nbsp; <b>Vertical:</b> | &nbsp; <b>Diagonal:</b> /</p>",
-  curves:"<p>Ejemplos: una onda, un arco y una espiral.</p>",
-  opacity:"<p>Prueba a cambiar el control de opacidad antes de dibujar cada línea.</p>",
-  path:"<p><b>¡Atención!</b> Conecta los puntos guía que ves en el lienzo siguiendo el orden indicado.</p>",
-  combine:"<p>Una figura puede mezclar segmentos rectos y curvas.</p>",
-  review:"<p>Recuerda: trazos rectos, curvas, formas geométricas y control de intensidad.</p>",
-  finalWork:"<p>Esta es tu evaluación práctica final. No tienes que copiar un ejemplo: queremos ver cómo aplicas lo aprendido.</p>"
- };
- return examples[type]||"";
-}
+        this.video = videoElement;
+        this.stopCameraStreamOnly();
+        this.onCameraState("loading", "Solicitando cámara...");
 
-function initCanvasCommon(){
- canvas=document.getElementById("drawingCanvas");
- ctx=canvas.getContext("2d", { willReadFrequently: true });
- demoCanvas=document.getElementById("demoCanvas");
- demoCtx=demoCanvas ? demoCanvas.getContext("2d", { willReadFrequently: true }) : null;
- 
- renderLayersUI();
- redraw();
- if(demoCanvas) clearDemoCanvas();
+        const constraints = {
+          audio: false,
+          video: {
+            facingMode: { ideal: this.facingMode },
+            width: { ideal: 640 },
+            height: { ideal: 480 }
+          }
+        };
 
- const getPos=e=>{
-  const r=canvas.getBoundingClientRect();
-  return {
-   x:(e.clientX-r.left)/r.width*canvas.width,
-   y:(e.clientY-r.top)/r.height*canvas.height
-  };
- };
+        try {
+          this.stream = await navigator.mediaDevices.getUserMedia(constraints);
+          this.video.srcObject = this.stream;
 
- canvas.onpointerdown=e=>{
-  stopDemo();
-  const p=getPos(e);
-  const activeLayer = layers.find(l => l.id === activeLayerId);
-  if(!activeLayer || !activeLayer.visible) return;
+          await new Promise((resolve, reject) => {
+            const onLoaded = () => {
+              cleanup();
+              resolve();
+            };
+            const onErr = () => {
+              cleanup();
+              reject(new Error("No se pudieron cargar los metadatos del video."));
+            };
+            const cleanup = () => {
+              this.video.removeEventListener("loadedmetadata", onLoaded);
+              this.video.removeEventListener("error", onErr);
+            };
+            this.video.addEventListener("loadedmetadata", onLoaded);
+            this.video.addEventListener("error", onErr);
+          });
 
-  if(toolMode === "bucket"){
-   floodFillLayer(activeLayer, Math.round(p.x), Math.round(p.y), document.getElementById("color").value);
-   redraw();
-   return;
-  }
+          await this.video.play();
 
-  drawing=true;
-  canvas.setPointerCapture(e.pointerId);
-  
-  let strokeColor = document.getElementById("color").value;
-  let strokeSize = Number(document.getElementById("size").value);
-  let strokeOpacity = Number(document.getElementById("opacity").value)/100;
+          const track = this.stream.getVideoTracks()[0];
+          const actualFacing = track?.getSettings?.().facingMode || this.facingMode;
+          this.facingMode = actualFacing === "user" ? "user" : "environment";
 
-  if(toolMode === "eraser"){
-   strokeColor = "#ffffff";
-   strokeSize = strokeSize * 2;
-  }
+          this.cameraActive = true;
+          this.lastVideoTime = -1;
+          const camLabel = this.facingMode === "environment" ? "Activa (Trasera)" : "Activa (Frontal)";
+          this.onCameraState("active", camLabel);
+          this.startLoop();
+          return true;
+        } catch (err) {
+          this.cameraActive = false;
+          const code = err?.name || "CameraError";
+          let detail = err?.message || "No se pudo acceder a la cámara.";
+          if (code === "NotAllowedError" || code === "PermissionDeniedError") {
+            detail = "Permiso de cámara denegado en el navegador o sistema.";
+          } else if (code === "NotFoundError" || code === "DevicesNotFoundError") {
+            detail = "No se encontró ninguna cámara disponible en el dispositivo.";
+          } else if (code === "NotReadableError" || code === "TrackStartError") {
+            detail = "La cámara está en uso por otra aplicación o no pudo iniciarse.";
+          } else if (code === "OverconstrainedError") {
+            detail = "La cámara no soporta la restricción solicitada.";
+          }
+          this.onCameraState("error", `Error (${code})`);
+          this.onError("camera", `Fallo de cámara [${code}]: ${detail}`);
+          return false;
+        }
+      }
 
-  currentStroke={
-   points:[p],
-   color:strokeColor,
-   size:strokeSize,
-   opacity:strokeOpacity
-  };
-  activeLayer.redoStack=[];
-  activeLayer.strokes.push(currentStroke);
-  redraw();
- };
+      stopCameraStreamOnly() {
+        if (this.rafId !== null) {
+          cancelAnimationFrame(this.rafId);
+          this.rafId = null;
+        }
+        if (this.stream) {
+          for (const track of this.stream.getTracks()) {
+            track.stop();
+          }
+          this.stream = null;
+        }
+        if (this.video) {
+          this.video.srcObject = null;
+        }
+        this.prevPalms = { Left: null, Right: null, Hand_0: null, Hand_1: null };
+      }
 
- canvas.onpointermove=e=>{
-  if(!drawing||!currentStroke || toolMode==="bucket")return;
-  currentStroke.points.push(getPos(e));
-  redraw();
- };
- const end=()=>{drawing=false;currentStroke=null};
- canvas.onpointerup=end;
- canvas.onpointercancel=end;
+      stopCamera() {
+        this.cameraActive = false;
+        this.stopCameraStreamOnly();
+        this.onCameraState("idle", "Inactiva");
+        this.onHandsUpdate([], { reason: "camera_stopped" });
+      }
 
- document.getElementById("upload").onclick=()=>{ stopDemo(); document.getElementById("imageUpload").click(); };
- 
- document.getElementById("brushBtn").onclick=()=>{
-  stopDemo(); toolMode="brush";
-  setActiveToolBtn("brushBtn");
- };
- document.getElementById("eraser").onclick=()=>{
-  stopDemo(); toolMode="eraser";
-  setActiveToolBtn("eraser");
- };
- document.getElementById("bucketBtn").onclick=()=>{
-  stopDemo(); toolMode="bucket";
-  setActiveToolBtn("bucketBtn");
- };
+      async switchCamera() {
+        const nextMode = this.facingMode === "environment" ? "user" : "environment";
+        this.facingMode = nextMode;
+        if (this.cameraActive && this.video) {
+          return await this.startCamera(this.video, nextMode);
+        }
+        return true;
+      }
 
- document.getElementById("clear").onclick=()=>{
-  stopDemo();
-  if(confirm("¿Limpiar la capa actual?")){
-   const activeLayer = layers.find(l => l.id === activeLayerId);
-   if(activeLayer){ activeLayer.strokes=[]; activeLayer.redoStack=[]; }
-   uploadedImage=null;
-   redraw();
-  }
- };
- document.getElementById("undo").onclick=()=>{
-  stopDemo();
-  const activeLayer = layers.find(l => l.id === activeLayerId);
-  if(activeLayer && activeLayer.strokes.length){
-   activeLayer.redoStack.push(activeLayer.strokes.pop());
-   redraw();
-  }
- };
- document.getElementById("redo").onclick=()=>{
-  stopDemo();
-  const activeLayer = layers.find(l => l.id === activeLayerId);
-  if(activeLayer && activeLayer.redoStack.length){
-   activeLayer.strokes.push(activeLayer.redoStack.pop());
-   redraw();
-  }
- };
+      startLoop() {
+        if (this.rafId !== null) {
+          cancelAnimationFrame(this.rafId);
+        }
 
- document.getElementById("addLayerBtn").onclick=()=>{
-  const newId = layers.length ? Math.max(...layers.map(l=>l.id))+1 : 1;
-  layers.push({ id: newId, name: `Capa ${newId}`, visible: true, strokes: [], redoStack: [] });
-  activeLayerId = newId;
-  renderLayersUI();
-  redraw();
- };
+        const tick = () => {
+          if (!this.cameraActive || !this.video) {
+            this.rafId = null;
+            return;
+          }
 
- const sizeInput = document.getElementById("size");
- const opacityInput = document.getElementById("opacity");
- if(sizeInput) sizeInput.oninput=e=>{ const v=document.getElementById("sizeValue"); if(v) v.textContent=e.target.value; };
- if(opacityInput) opacityInput.oninput=e=>{ const v=document.getElementById("opacityValue"); if(v) v.textContent=e.target.value+"%"; };
-}
+          const hasFrame =
+            this.video.readyState >= 2 &&
+            this.video.videoWidth > 0 &&
+            this.video.videoHeight > 0;
 
-function setActiveToolBtn(id){
- ["brushBtn","eraser","bucketBtn"].forEach(btnId=>{
-  const el = document.getElementById(btnId);
-  if(!el) return;
-  if(btnId === id){
-   el.style.background="#efedfc";
-   el.style.color="var(--primary)";
-  }else{
-   el.style.background="#f0f1f6";
-   el.style.color="var(--ink)";
-  }
- });
-}
+          if (hasFrame && this.video.currentTime !== this.lastVideoTime) {
+            this.lastVideoTime = this.video.currentTime;
 
-function renderLayersUI(){
- const list = document.getElementById("layersList");
- if(!list) return;
- list.innerHTML = "";
- layers.slice().reverse().forEach(l => {
-  const item = document.createElement("div");
-  item.className = `layer-item ${l.id === activeLayerId ? "active" : ""}`;
-  item.innerHTML = `
-   <div style="display:flex;align-items:center;gap:6px;overflow:hidden">
-    <input type="checkbox" ${l.visible?"checked":""} title="Mostrar/Ocultar" data-act="toggle" data-id="${l.id}">
-    <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHTML(l.name)}</span>
-   </div>
-   <div style="display:flex;gap:4px">
-    ${layers.length > 1 ? `<button class="btn danger" style="padding:2px 6px;font-size:11px" data-act="del" data-id="${l.id}">✕</button>` : ""}
-   </div>`;
-  
-  item.onclick = (e) => {
-   if(e.target.tagName === "INPUT") return;
-   if(e.target.dataset.act === "del"){
-    e.stopPropagation();
-    layers = layers.filter(layer => layer.id !== Number(e.target.dataset.id));
-    if(!layers.some(layer => layer.id === activeLayerId)){
-     activeLayerId = layers[layers.length - 1].id;
+            if (this.mediaPipeReady && this.landmarker) {
+              try {
+                const results = this.landmarker.detectForVideo(this.video, performance.now());
+                const hands = this._extractHands(results);
+                this.onHandsUpdate(hands, { reason: "ok" });
+              } catch (err) {
+                this.onError("detection", `Error en detectForVideo: ${err?.message || err}`);
+                this.onHandsUpdate([], { reason: "detect_error" });
+              }
+            } else {
+              this.onHandsUpdate([], { reason: "mediapipe_not_ready" });
+            }
+          } else if (hasFrame) {
+            this.onHandsUpdate(null, { reason: "same_frame" });
+          }
+
+          this.rafId = requestAnimationFrame(tick);
+        };
+
+        this.rafId = requestAnimationFrame(tick);
+      }
+
+      _extractHands(results) {
+        const landmarksList = results?.landmarks ?? [];
+        const handednessList = results?.handednesses ?? [];
+
+        if (landmarksList.length === 0) {
+          this.prevPalms = { Left: null, Right: null, Hand_0: null, Hand_1: null };
+          return [];
+        }
+
+        const output = [];
+
+        landmarksList.slice(0, this.maxHands).forEach((lm, idx) => {
+          const rawSide = handednessList[idx]?.[0]?.categoryName;
+          const key = rawSide === "Left" || rawSide === "Right" ? rawSide : `Hand_${idx}`;
+
+          const palmIndices = [0, 5, 9, 13, 17];
+          let sx = 0, sy = 0, sz = 0;
+          for (const i of palmIndices) {
+            sx += lm[i].x;
+            sy += lm[i].y;
+            sz += lm[i].z ?? 0;
+          }
+          const palm = {
+            x: sx / palmIndices.length,
+            y: sy / palmIndices.length,
+            z: sz / palmIndices.length
+          };
+
+          const points = {
+            palm,
+            thumbTip: lm[4],
+            indexTip: lm[8],
+            middleTip: lm[12],
+            ringTip: lm[16],
+            pinkyTip: lm[20]
+          };
+
+          const prev = this.prevPalms[key];
+          const movement = prev
+            ? {
+                dx: palm.x - prev.x,
+                dy: palm.y - prev.y,
+                dz: palm.z - prev.z
+              }
+            : { dx: 0, dy: 0, dz: 0 };
+
+          this.prevPalms[key] = { x: palm.x, y: palm.y, z: palm.z };
+
+          const gesture = this._classifyGesture(lm, points);
+
+          output.push({
+            index: idx,
+            handedness: rawSide === "Left" || rawSide === "Right" ? rawSide : null,
+            points,
+            movement,
+            gesture
+          });
+        });
+
+        return output;
+      }
+
+      _classifyGesture(lm, points) {
+        const dist2D = (a, b) => Math.hypot((a.x ?? 0) - (b.x ?? 0), (a.y ?? 0) - (b.y ?? 0));
+        const handScale = Math.max(dist2D(lm[0], lm[9]), 0.05);
+
+        const pinchRatio = dist2D(points.thumbTip, points.indexTip) / handScale;
+        if (pinchRatio < 0.34) {
+          return "PINZA";
+        }
+
+        const wrist = lm[0];
+        const fingers = [
+          { tip: lm[8], pip: lm[6] },
+          { tip: lm[12], pip: lm[10] },
+          { tip: lm[16], pip: lm[14] },
+          { tip: lm[20], pip: lm[18] }
+        ];
+
+        let extended = 0;
+        for (const f of fingers) {
+          if (dist2D(f.tip, wrist) > dist2D(f.pip, wrist) * 1.15) {
+            extended++;
+          }
+        }
+
+        if (dist2D(lm[4], lm[17]) > dist2D(lm[2], lm[17]) * 1.1) {
+          extended++;
+        }
+
+        if (extended <= 1) return "PUÑO";
+        if (extended >= 4) return "MANO ABIERTA";
+        return "NEUTRAL";
+      }
     }
-    renderLayersUI();
-    redraw();
-    return;
-   }
-   activeLayerId = l.id;
-   renderLayersUI();
-  };
 
-  const checkbox = item.querySelector("input[type=checkbox]");
-  checkbox.onchange = (e) => {
-   l.visible = e.target.checked;
-   redraw();
-  };
+    const videoEl = document.getElementById("video-source");
+    const singleViewEl = document.getElementById("single-view");
+    const vrViewEl = document.getElementById("vr-view");
 
-  list.appendChild(item);
- });
-}
+    const canvasSingle = document.getElementById("canvas-single");
+    const ctxSingle = canvasSingle.getContext("2d");
 
-/* SISTEMA DE RELLENO (FLOOD FILL) MEJORADO PARA CAPAS Y TRAZOS */
-function floodFillLayer(layer, startX, startY, fillColorHex) {
- // Renderizamos temporalmente el canvas completo en memoria con todas las capas visibles
- const tempCanvas = document.createElement('canvas');
- tempCanvas.width = canvas.width;
- tempCanvas.height = canvas.height;
- const tempCtx = tempCanvas.getContext('2d', { willReadFrequently: true });
- tempCtx.fillStyle = "#ffffff";
- tempCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
- if(uploadedImage) tempCtx.drawImage(uploadedImage, 0, 0, tempCanvas.width, tempCanvas.height);
- 
- layers.forEach(l => {
-  if(l.visible) {
-   l.strokes.forEach(s => drawSpecificStroke(tempCtx, s));
-  }
- });
+    const canvasVrLeft = document.getElementById("canvas-vr-left");
+    const ctxVrLeft = canvasVrLeft.getContext("2d");
 
- const imgData = tempCtx.getImageData(0, 0, tempCanvas.width, tempCanvas.height);
- const data = imgData.data;
- const width = tempCanvas.width;
- const height = tempCanvas.height;
+    const canvasVrRight = document.getElementById("canvas-vr-right");
+    const ctxVrRight = canvasVrRight.getContext("2d");
 
- if (startX < 0 || startX >= width || startY < 0 || startY >= height) return;
+    const btnCamera = document.getElementById("btn-camera");
+    const btnSwitchCam = document.getElementById("btn-switch-cam");
+    const btnVr = document.getElementById("btn-vr");
+    const btnToggleDiag = document.getElementById("btn-toggle-diag");
+    const diagPanel = document.getElementById("diagnostics-panel");
+    const errorBanner = document.getElementById("error-banner");
 
- const targetIdx = (startY * width + startX) * 4;
- const targetR = data[targetIdx];
- const targetG = data[targetIdx + 1];
- const targetB = data[targetIdx + 2];
+    const diagSecure = document.getElementById("diag-secure");
+    const diagApi = document.getElementById("diag-api");
+    const diagCam = document.getElementById("diag-cam");
+    const diagMp = document.getElementById("diag-mp");
+    const diagHands = document.getElementById("diag-hands");
 
- const rHex = parseInt(fillColorHex.slice(1, 3), 16);
- const gHex = parseInt(fillColorHex.slice(3, 5), 16);
- const bHex = parseInt(fillColorHex.slice(5, 7), 16);
+    const handCards = [
+      document.getElementById("hand-card-0"),
+      document.getElementById("hand-card-1")
+    ];
 
- if (targetR === rHex && targetG === gHex && targetB === bHex) return;
+    let isVrMode = false;
+    let latestHands = [];
+    const activeErrors = {
+      env: "",
+      camera: "",
+      mediapipe: "",
+      detection: ""
+    };
 
- const queue = [[startX, startY]];
- const visited = new Uint8Array(width * height);
- const filledPoints = [];
-
- while (queue.length > 0) {
-  const [x, y] = queue.pop();
-  const idx = y * width + x;
-  
-  if (x < 0 || x >= width || y < 0 || y >= height) continue;
-  if (visited[idx]) continue;
-
-  const pixelIdx = idx * 4;
-  const r = data[pixelIdx];
-  const g = data[pixelIdx + 1];
-  const b = data[pixelIdx + 2];
-
-  // Tolerancia para bordes suaves (antialiasing)
-  if (Math.abs(r - targetR) < 35 && Math.abs(g - targetG) < 35 && Math.abs(b - targetB) < 35) {
-   visited[idx] = 1;
-   filledPoints.push({x, y});
-
-   queue.push([x + 1, y]);
-   queue.push([x - 1, y]);
-   queue.push([x, y + 1]);
-   queue.push([x, y - 1]);
-  }
- }
-
- if(filledPoints.length > 0){
-  // Guardamos el relleno como un trazo de puntos en la capa activa
-  layer.strokes.push({
-   isFill: true,
-   points: filledPoints,
-   color: fillColorHex,
-   opacity: 1
-  });
- }
-}
-
-function redraw(){
- if(!canvas||!ctx)return;
- ctx.clearRect(0,0,canvas.width,canvas.height);
- ctx.fillStyle="#ffffff";
- ctx.fillRect(0,0,canvas.width,canvas.height);
- 
- if(uploadedImage){
-  try{ctx.drawImage(uploadedImage,0,0,canvas.width,canvas.height)}catch(e){}
- }
-
- // Dibujar todas las capas visibles en orden
- layers.forEach(l => {
-  if(l.visible){
-   l.strokes.forEach(s => drawSpecificStroke(ctx, s));
-  }
- });
-
- if(page !== "freeCanvas" && currentLesson === 4) {
-  const type = activities[currentLesson][currentActivity][3];
-  if(demos[type] && demos[type].paths) {
-   drawGuidePoints(ctx, demos[type].paths);
-  }
- }
-}
-
-function drawSpecificStroke(targetCtx, s){
- if(!s.points||!s.points.length)return;
- targetCtx.save();
- targetCtx.globalAlpha=s.opacity??1;
- 
- if(s.isFill){
-  targetCtx.fillStyle=s.color||"#222";
-  s.points.forEach(p => {
-   targetCtx.fillRect(p.x, p.y, 1.5, 1.5);
-  });
- } else {
-  targetCtx.strokeStyle=s.color||"#222";
-  targetCtx.fillStyle=s.color||"#222";
-  targetCtx.lineWidth=s.size||5;
-  targetCtx.lineCap="round";
-  targetCtx.lineJoin="round";
-  if(s.points.length===1){
-   targetCtx.beginPath();
-   targetCtx.arc(s.points[0].x,s.points[0].y,(s.size||5)/2,0,Math.PI*2);
-   targetCtx.fill();
-  }else{
-   targetCtx.beginPath();
-   targetCtx.moveTo(s.points[0].x,s.points[0].y);
-   for(let i=1;i<s.points.length;i++)targetCtx.lineTo(s.points[i].x,s.points[i].y);
-   targetCtx.stroke();
-  }
- }
- targetCtx.restore();
-}
-
-function drawGuidePoints(targetCtx, paths) {
- targetCtx.save();
- targetCtx.fillStyle = "#7057df";
- targetCtx.strokeStyle = "#ffffff";
- targetCtx.lineWidth = 3;
- 
- const uniquePoints = [];
- paths.forEach(p => {
-  p.forEach(coord => {
-   if(!uniquePoints.some(up => up[0]===coord[0] && up[1]===coord[1])) {
-    uniquePoints.push(coord);
-   }
-  });
- });
-
- uniquePoints.forEach((p, idx) => {
-  const px = p[0] * canvas.width;
-  const py = p[1] * canvas.height;
-  targetCtx.beginPath();
-  targetCtx.arc(px, py, 7, 0, Math.PI * 2);
-  targetCtx.fill();
-  targetCtx.stroke();
-
-  targetCtx.fillStyle = "#242638";
-  targetCtx.font = "bold 13px sans-serif";
-  targetCtx.fillText(idx + 1, px + 10, py + 4);
-  targetCtx.fillStyle = "#7057df";
- });
- targetCtx.restore();
-}
-
-document.getElementById("imageUpload").addEventListener("change",e=>{
- const file=e.target.files[0];
- if(!file)return;
- if(!file.type.startsWith("image/")){alert("Selecciona un archivo de imagen.");return;}
- const reader=new FileReader();
- reader.onload=()=>{
-  const img=new Image();
-  img.onload=()=>{ uploadedImage=img; redraw(); alert("Imagen cargada en el lienzo."); };
-  img.src=reader.result;
- };
- reader.readAsDataURL(file);
- e.target.value="";
-});
-
-function clearDemoCanvas(){
- if(!demoCanvas||!demoCtx)return;
- demoCtx.clearRect(0,0,demoCanvas.width,demoCanvas.height);
-}
-function hideTrazo(){
- const el=document.getElementById("trazoDemo");
- if(el){ el.classList.add("hidden"); el.classList.remove("idle"); }
-}
-function moveTrazo(x,y,idle=false){
- const el=document.getElementById("trazoDemo");
- if(!el||!demoCanvas)return;
- const wrap=demoCanvas.parentElement.getBoundingClientRect();
- const rect=demoCanvas.getBoundingClientRect();
- if(!rect.width||!rect.height)return;
-
- el.classList.remove("hidden");
- el.classList.toggle("idle",idle);
- el.style.left=((rect.left-wrap.left)+(x/demoCanvas.width)*rect.width)+"px";
- el.style.top=((rect.top-wrap.top)+(y/demoCanvas.height)*rect.height)+"px";
-}
-function stopDemo(){
- if(demoFrame!==null){ cancelAnimationFrame(demoFrame); demoFrame=null; }
- if(demoLoopTimer!==null){ clearTimeout(demoLoopTimer); demoLoopTimer=null; }
- demoPlaying=false;
- clearDemoCanvas();
- hideTrazo();
-}
-
-function getPointAt(path,t){
- if(path.length===1)return {x:path[0][0],y:path[0][1]};
- const lengths=[];
- let total=0;
- for(let i=1;i<path.length;i++){
-  const len=Math.hypot(path[i][0]-path[i-1][0],path[i][1]-path[i-1][1]);
-  lengths.push(len);
-  total+=len;
- }
- let target=total*Math.max(0,Math.min(1,t));
- for(let i=0;i<lengths.length;i++){
-  if(target<=lengths[i]||i===lengths.length-1){
-   const part=lengths[i]===0?1:target/lengths[i];
-   return {
-    x:path[i][0]+(path[i+1][0]-path[i][0])*part,
-    y:path[i][1]+(path[i+1][1]-path[i][1])*part
-   };
-  }
-  target-=lengths[i];
- }
- return {x:path[path.length-1][0],y:path[path.length-1][1]};
-}
-function getPartialPath(path,t){
- const points=[path[0]];
- if(t<=0)return points;
- const lengths=[];
- let total=0;
- for(let i=1;i<path.length;i++){
-  const len=Math.hypot(path[i][0]-path[i-1][0],path[i][1]-path[i-1][1]);
-  lengths.push(len);
-  total+=len;
- }
- let remaining=total*t;
- for(let i=0;i<lengths.length;i++){
-  const a=path[i],b=path[i+1],len=lengths[i];
-  if(remaining>=len){
-   points.push(b);
-   remaining-=len;
-  }else{
-   const q=len===0?1:remaining/len;
-   points.push([a[0]+(b[0]-a[0])*q,a[1]+(b[1]-a[1])*q]);
-   break;
-  }
- }
- return points;
-}
-function drawDemoPath(path,t=1){
- const points=getPartialPath(path,t);
- if(!points.length)return;
- demoCtx.beginPath();
- demoCtx.moveTo(points[0][0]*demoCanvas.width,points[0][1]*demoCanvas.height);
- for(let i=1;i<points.length;i++){
-  demoCtx.lineTo(points[i][0]*demoCanvas.width,points[i][1]*demoCanvas.height);
- }
- demoCtx.stroke();
-}
-function renderDemo(completed,currentPath,currentT){
- clearDemoCanvas();
- demoCtx.save();
- demoCtx.strokeStyle="#7057df";
- demoCtx.lineWidth=7;
- demoCtx.lineCap="round";
- demoCtx.lineJoin="round";
- for(const p of completed)drawDemoPath(p,1);
- if(currentPath)drawDemoPath(currentPath,currentT);
- demoCtx.restore();
-
- if(currentLesson === 4) {
-  const type = activities[currentLesson][currentActivity][3];
-  if(demos[type] && demos[type].paths) {
-   drawGuidePoints(demoCtx, demos[type].paths);
-  }
- }
-}
-
-function playDemo(){
- stopDemo();
- const type=activities[currentLesson][currentActivity][3];
- const demo=demos[type];
- const feedback=document.getElementById("feedback");
-
- if(!demo||!demo.paths||!demo.paths.length){
-  if(feedback)feedback.innerHTML='<div class="check-result">Sin demostración disponible.</div>';
-  return;
- }
-
- clearDemoCanvas();
- hideTrazo();
- demoPlaying=true;
-
- let index=0;
- let phase="drawing";
- let phaseStart=performance.now();
- let pauseStart=0;
- const completed=[];
- let currentT=0;
- const duration=650;
- const pauseDuration=420;
- const loopRestartDelay=1100;
- let currentPath=demo.paths[0];
-
- function scheduleLoopRestart(){
-  if(!demoPlaying)return;
-  demoFrame=null;
-  demoLoopTimer=setTimeout(()=>{
-   if(!demoPlaying)return;
-   demoLoopTimer=null;
-   completed.length=0;
-   index=0;
-   currentPath=demo.paths[0];
-   phase="drawing";
-   phaseStart=performance.now();
-   currentT=0;
-   clearDemoCanvas();
-   demoFrame=requestAnimationFrame(frame);
-  },loopRestartDelay);
- }
-
- function frame(now){
-  if(!demoPlaying)return;
-
-  if(phase==="drawing"){
-   currentT=Math.min(1,(now-phaseStart)/duration);
-   renderDemo(completed,currentPath,currentT);
-
-   const point=getPointAt(currentPath,currentT);
-   moveTrazo(point.x*demoCanvas.width,point.y*demoCanvas.height);
-
-   if(currentT>=1){
-    completed.push(currentPath);
-    phase="pause";
-    pauseStart=now;
-   }
-  }else if(phase==="pause"){
-   renderDemo(completed,null,0);
-   const last=currentPath[currentPath.length-1];
-   moveTrazo(last[0]*demoCanvas.width,last[1]*demoCanvas.height);
-
-   if(now-pauseStart>=pauseDuration){
-    if(demo.separate)completed.length=0;
-    index++;
-    if(index>=demo.paths.length){
-     scheduleLoopRestart();
-     return;
+    function refreshErrorBanner() {
+      const list = Object.values(activeErrors).filter(Boolean);
+      if (list.length === 0) {
+        errorBanner.textContent = "";
+        errorBanner.classList.add("hidden");
+      } else {
+        errorBanner.textContent = list.join(" | ");
+        errorBanner.classList.remove("hidden");
+      }
     }
-    currentPath=demo.paths[index];
-    phase="drawing";
-    phaseStart=now;
-    currentT=0;
-   }
-  }
 
-  demoFrame=requestAnimationFrame(frame);
- }
- demoFrame=requestAnimationFrame(frame);
-}
+    function setError(bucket, message) {
+      activeErrors[bucket] = message;
+      refreshErrorBanner();
+    }
 
-function getTotalStrokesCount(){
- let count = 0;
- layers.forEach(l => count += l.strokes.length);
- return count;
-}
+    function clearError(bucket) {
+      activeErrors[bucket] = "";
+      refreshErrorBanner();
+    }
 
-function getMetrics(){
- let total = getTotalStrokesCount();
- const allStrokes = [];
- layers.forEach(l => allStrokes.push(...l.strokes));
- 
- const lineStats=allStrokes.filter(s=>s.points&&s.points.length && !s.isFill).map(s=>{
-  const p=s.points;
-  const first=p[0],last=p[p.length-1];
-  const dx=last.x-first.x,dy=last.y-first.y;
-  const length=Math.hypot(dx,dy);
-  let path=0;
-  for(let i=1;i<p.length;i++)path+=Math.hypot(p[i].x-p[i-1].x,p[i].y-p[i-1].y);
-  return {dx,dy,length,path,ratio:(length?path/length:1),points:p.length,opacity:s.opacity??1};
- });
- const horizontal=lineStats.filter(s=>Math.abs(s.dy)<Math.abs(s.dx)*.35).length;
- const curved=lineStats.filter(s=>s.ratio>1.18&&s.points>5).length;
- return {total,horizontal,curved,lineStats};
-}
+    function updateEnvironmentDiagnostics() {
+      const env = PAXVision.checkEnvironment();
+      diagSecure.textContent = env.isSecure ? "Seguro (HTTPS/localhost)" : "Inseguro (NO HTTPS)";
+      diagSecure.className = `diag-val ${env.isSecure ? "st-ok" : "st-err"}`;
 
-function checkActivity(){
- stopDemo();
- const type=activities[currentLesson][currentActivity][3];
- const m=getMetrics();
- let pass=false,msg="";
- const requireStrokes=n=>m.total>=n;
+      const apiOk = env.hasMediaDevices && env.hasGetUserMedia;
+      diagApi.textContent = apiOk ? "Disponible" : "No disponible";
+      diagApi.className = `diag-val ${apiOk ? "st-ok" : "st-err"}`;
 
- switch(type){
-  case "five": case "fiveCurves": pass=requireStrokes(5); msg="Intenta realizar al menos cinco trazos."; break;
-  case "shapes": pass=requireStrokes(3); msg="Prueba a dibujar varias formas diferentes."; break;
-  case "variety": case "allDirections": pass=m.total>=3; msg="Combina distintos tipos de trazos y direcciones."; break;
-  case "horizontal": pass=m.horizontal>=2; msg="Dibuja al menos tres líneas horizontales."; break;
-  case "parallel": pass=m.total>=6; msg="Dibuja varias líneas paralelas o diagonales."; break;
-  case "house": pass=m.total>=6; msg="Construye la casa con varios trazos."; break;
-  case "curveTypes": case "ocean": case "curveVariety": pass=m.curved>=3; msg="Incluye líneas curvas u ondas."; break;
-  case "intensity": case "fiveLevels": pass=m.total>=3; msg="Varía la opacidad de tus trazos."; break;
-  case "sphere": case "shading": pass=m.total>=5; msg="Dibuja el objeto con varios trazos y tonos."; break;
-  case "circles": pass=m.total>=3; msg="Intenta dibujar tres círculos."; break;
-  case "path": case "route": case "points": case "guided": pass=m.total>=1; msg="Sigue los puntos guía que aparecen en el lienzo."; break;
-  case "threeCombined": case "objects": case "rocket": pass=m.total>=5; msg="Combina más trazos para tus formas."; break;
-  default: pass=m.total>=2; msg="Prueba a añadir algunos trazos más.";
- }
+      if (!env.ok) {
+        setError(
+          "env",
+          "Requisito faltante: abre PAX Vision mediante HTTPS o localhost para usar la cámara."
+        );
+      } else {
+        clearError("env");
+      }
+    }
 
- const feedback=document.getElementById("feedback");
- if(pass){
-  feedback.innerHTML=`<div class="check-result good"><b>¡Muy bien!</b><br>Has cumplido el objetivo.</div><div class="btnrow"><button class="btn green" id="nextActivity">Continuar →</button></div>`;
-  document.getElementById("nextActivity").onclick=nextActivity;
- }else{
-  feedback.innerHTML=`<div class="check-result bad"><b>¡Casi lo tienes!</b><br>${msg}</div>`;
- }
-}
+    function updateSwitchButtonLabel() {
+      if (vision.facingMode === "environment") {
+        btnSwitchCam.textContent = "Usar frontal";
+      } else {
+        btnSwitchCam.textContent = "Usar trasera";
+      }
+    }
 
-function nextActivity(){
- if(currentActivity<4){
-  currentActivity++;
-  resetLayers();
-  renderActivityExplanation();
- }else{
-  if(!data.completed.includes(currentLesson)){
-   data.completed.push(currentLesson);
-   data.xp+=50;
-   updateStreak();
-   save();
-  }
-  renderLessonComplete();
- }
-}
+    const vision = new PAXVision({
+      maxHands: 2,
+      facingMode: "environment",
+      onCameraState(status, label) {
+        diagCam.textContent = label;
+        if (status === "active") {
+          diagCam.className = "diag-val st-ok";
+          clearError("camera");
+          btnCamera.textContent = "Detener cámara";
+          btnSwitchCam.disabled = false;
+          updateSwitchButtonLabel();
+          if (!vision.mediaPipeReady) {
+            diagHands.textContent = "Sin modelo IA";
+            diagHands.className = "diag-val st-warn";
+          } else {
+            diagHands.textContent = "Buscando manos...";
+            diagHands.className = "diag-val st-info";
+          }
+        } else if (status === "loading") {
+          diagCam.className = "diag-val st-warn";
+          btnSwitchCam.disabled = true;
+        } else if (status === "error") {
+          diagCam.className = "diag-val st-err";
+          btnCamera.textContent = "Iniciar cámara";
+          btnSwitchCam.disabled = true;
+          diagHands.textContent = "Cámara con error";
+          diagHands.className = "diag-val st-err";
+        } else {
+          diagCam.className = "diag-val st-info";
+          btnCamera.textContent = "Iniciar cámara";
+          btnSwitchCam.disabled = true;
+          diagHands.textContent = "Sin iniciar";
+          diagHands.className = "diag-val st-info";
+        }
+      },
+      onMediaPipeState(status, label) {
+        diagMp.textContent = label;
+        if (status === "ready") {
+          diagMp.className = "diag-val st-ok";
+          clearError("mediapipe");
+          if (vision.cameraActive && latestHands.length === 0) {
+            diagHands.textContent = "Buscando manos...";
+            diagHands.className = "diag-val st-info";
+          }
+        } else if (status === "loading") {
+          diagMp.className = "diag-val st-warn";
+        } else {
+          diagMp.className = "diag-val st-err";
+          if (vision.cameraActive) {
+            diagHands.textContent = "IA no disponible";
+            diagHands.className = "diag-val st-warn";
+          }
+        }
+      },
+      onHandsUpdate(hands, meta) {
+        if (Array.isArray(hands)) {
+          latestHands = hands;
+        }
 
-function renderLessonComplete(){
- app.innerHTML=`<section class="panel" style="text-align:center;padding:35px 22px">
-  <div style="font-size:65px">🏆</div>
-  <h1>¡Lección completada!</h1>
-  <p>Terminaste <b>${escapeHTML(lessonNames[currentLesson])}</b>.</p>
-  <h2 style="color:var(--primary)">+50 XP</h2>
-  <div class="btnrow" style="justify-content:center">
-   <button class="btn" id="backHome">Volver al inicio</button>
-  </div>
- </section>`;
- document.getElementById("backHome").onclick=()=>showPage("home");
-}
+        if (vision.cameraActive) {
+          if (!vision.mediaPipeReady) {
+            diagHands.textContent = "Sin modelo IA";
+            diagHands.className = "diag-val st-warn";
+          } else if (meta?.reason === "detect_error") {
+            diagHands.textContent = "Error detección";
+            diagHands.className = "diag-val st-err";
+          } else if (latestHands.length === 0) {
+            diagHands.textContent = "0 manos detectadas";
+            diagHands.className = "diag-val st-info";
+          } else if (latestHands.length === 1) {
+            diagHands.textContent = "1 mano detectada";
+            diagHands.className = "diag-val st-ok";
+          } else {
+            diagHands.textContent = `${latestHands.length} manos detectadas`;
+            diagHands.className = "diag-val st-ok";
+          }
+        }
 
-nav.addEventListener("click",e=>{
- const b=e.target.closest("button[data-page]");
- if(b)showPage(b.dataset.page);
-});
+        renderCurrentView();
+        renderTelemetry(latestHands);
+      },
+      onError(category, message) {
+        setError(category, message);
+      }
+    });
 
-updateStats();
-if(data.profile)showPage("home");
-else showWelcome();
+    function clearCanvas(canvas, ctx) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
 
-})();
-</script>
+    function drawHandOverlay(ctx, width, height, hand) {
+      const { palm, thumbTip, indexTip, middleTip, ringTip, pinkyTip } = hand.points;
+      const tips = [thumbTip, indexTip, middleTip, ringTip, pinkyTip];
+
+      const px = palm.x * width;
+      const py = palm.y * height;
+
+      ctx.save();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = hand.gesture === "PINZA" ? "#4ade80" : "rgba(56, 189, 248, 0.8)";
+
+      for (const tip of tips) {
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(tip.x * width, tip.y * height);
+        ctx.stroke();
+      }
+
+      tips.forEach((tip, i) => {
+        const tx = tip.x * width;
+        const ty = tip.y * height;
+        ctx.beginPath();
+        ctx.arc(tx, ty, 6, 0, Math.PI * 2);
+        ctx.fillStyle = hand.gesture === "PINZA" && i < 2 ? "#4ade80" : "#38bdf8";
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = "#090d16";
+        ctx.stroke();
+      });
+
+      ctx.beginPath();
+      ctx.arc(px, py, 9, 0, Math.PI * 2);
+      ctx.fillStyle = "#f43f5e";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#ffffff";
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawFrameToCanvas(canvas, ctx, hands) {
+      const vw = videoEl.videoWidth;
+      const vh = videoEl.videoHeight;
+
+      if (!vision.cameraActive || !vw || !vh) {
+        clearCanvas(canvas, ctx);
+        return;
+      }
+
+      if (canvas.width !== vw || canvas.height !== vh) {
+        canvas.width = vw;
+        canvas.height = vh;
+      }
+
+      ctx.save();
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      if (vision.facingMode === "user") {
+        ctx.translate(canvas.width, 0);
+        ctx.scale(-1, 1);
+      }
+
+      ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+
+      for (const hand of hands) {
+        drawHandOverlay(ctx, canvas.width, canvas.height, hand);
+      }
+
+      ctx.restore();
+    }
+
+    function renderCurrentView() {
+      if (!isVrMode) {
+        clearCanvas(canvasVrLeft, ctxVrLeft);
+        clearCanvas(canvasVrRight, ctxVrRight);
+        drawFrameToCanvas(canvasSingle, ctxSingle, latestHands);
+      } else {
+        clearCanvas(canvasSingle, ctxSingle);
+        drawFrameToCanvas(canvasVrLeft, ctxVrLeft, latestHands);
+        drawFrameToCanvas(canvasVrRight, ctxVrRight, latestHands);
+      }
+    }
+
+    function renderTelemetry(hands) {
+      handCards.forEach((card, idx) => {
+        const sideEl = card.querySelector(".h-side");
+        const gestureEl = card.querySelector(".h-gesture");
+        const posEl = card.querySelector(".h-pos");
+        const movEl = card.querySelector(".h-mov");
+
+        const hand = hands[idx];
+        if (!hand) {
+          sideEl.textContent = "--";
+          gestureEl.textContent = "---";
+          posEl.textContent = "0.00, 0.00";
+          movEl.textContent = "0.00, 0.00";
+          return;
+        }
+
+        const sideLabel =
+          hand.handedness === "Left"
+            ? "Izquierda"
+            : hand.handedness === "Right"
+              ? "Derecha"
+              : `Mano ${idx + 1}`;
+
+        sideEl.textContent = sideLabel;
+        gestureEl.textContent = hand.gesture;
+        posEl.textContent = `${hand.points.palm.x.toFixed(2)}, ${hand.points.palm.y.toFixed(2)}`;
+        movEl.textContent = `${hand.movement.dx.toFixed(2)}, ${hand.movement.dy.toFixed(2)}`;
+      });
+    }
+
+    btnToggleDiag.addEventListener("click", () => {
+      diagPanel.classList.toggle("collapsed");
+    });
+
+    btnCamera.addEventListener("click", async () => {
+      updateEnvironmentDiagnostics();
+      if (!vision.cameraActive) {
+        await vision.startCamera(videoEl, vision.facingMode);
+      } else {
+        vision.stopCamera();
+        renderCurrentView();
+      }
+    });
+
+    btnSwitchCam.addEventListener("click", async () => {
+      updateEnvironmentDiagnostics();
+      await vision.switchCamera();
+      updateSwitchButtonLabel();
+    });
+
+    btnVr.addEventListener("click", () => {
+      isVrMode = !isVrMode;
+      btnVr.textContent = isVrMode ? "Modo VR: ON" : "Modo VR: OFF";
+      btnVr.classList.toggle("active", isVrMode);
+
+      singleViewEl.classList.toggle("hidden", isVrMode);
+      vrViewEl.classList.toggle("hidden", !isVrMode);
+
+      renderCurrentView();
+    });
+
+    updateEnvironmentDiagnostics();
+    vision.initMediaPipe();
+  </script>
 </body>
 </html>
