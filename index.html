@@ -888,7 +888,10 @@
     }
 
     // =========================================================================
-    // Controlador de Giroscopio y Menú UI interactivo por mirada + PINZA abajo
+    // Controlador de Giroscopio y Menú UI:
+    // - No aparece solo al girar: se abre al hacer MANO ABIERTA y queda fijado
+    //   en ese punto del giroscopio/pantalla.
+    // - Se mueve haciendo PINZA justo debajo del menú.
     // =========================================================================
     class GyroMenuController {
       constructor(options = {}) {
@@ -902,27 +905,30 @@
         this.refAlpha = null;
         this.refBeta = null;
 
-        // Relativo a la calibración (grados): yaw (-180..180), pitch (-90..90)
         this.yaw = 0;
         this.pitch = 0;
 
-        // Sección del giroscopio donde aparece el menú (ej. 22° a la derecha, 0° vertical)
-        this.targetSection = options.targetSection ?? { yaw: 22, pitch: 0 };
-        this.viewTolerance = options.viewTolerance ?? { yaw: 16, pitch: 14 };
+        // El menú inicia cerrado; al abrir con MANO ABIERTA guarda su ancla en el giroscopio
+        this.isOpen = false;
+        this.anchoredGyro = { yaw: 0, pitch: 0 };
 
         // Posición normalizada (0..1) del menú en el lienzo
         this.menuRect = {
-          x: 0.56,
-          y: 0.22,
-          w: 0.36,
+          x: 0.55,
+          y: 0.30,
+          w: 0.38,
           h: 0.30,
-          handleH: 0.065 // Franja justo debajo del menú para agarrar con PINZA
+          handleH: 0.068
         };
 
         this.dragging = false;
         this.dragOffsetX = 0;
         this.dragOffsetY = 0;
         this.activePinchHandIndex = null;
+
+        this._wasOpenPalmActive = false;
+        this._lastToggleTime = 0;
+        this.toggleCooldownMs = 800;
 
         this._handleOrientation = this._handleOrientation.bind(this);
       }
@@ -955,7 +961,7 @@
             this.enabled = true;
           }
 
-          this.onStatusChange("active", "Activo (gira para ver)");
+          this.onStatusChange("active", this.isOpen ? "Activo (Menú abierto)" : "Activo (Mano abierta)");
           return true;
         } catch (err) {
           this.onStatusChange("error", "Error giroscopio");
@@ -970,8 +976,10 @@
         }
         this.enabled = false;
         this.hasData = false;
+        this.isOpen = false;
         this.dragging = false;
         this.activePinchHandIndex = null;
+        this._wasOpenPalmActive = false;
         this.onStatusChange("idle", "Inactivo");
       }
 
@@ -984,8 +992,7 @@
       }
 
       _shortestAngleDiff(a, b) {
-        let diff = ((a - b + 540) % 360) - 180;
-        return diff;
+        return ((a - b + 540) % 360) - 180;
       }
 
       _handleOrientation(event) {
@@ -1003,25 +1010,37 @@
         this.pitch = Math.max(-90, Math.min(90, this.rawBeta - this.refBeta));
       }
 
-      isLookingAtMenuSection() {
-        if (!this.enabled || !this.hasData) return false;
-        const dyaw = Math.abs(this.yaw - this.targetSection.yaw);
-        const dpitch = Math.abs(this.pitch - this.targetSection.pitch);
-        return dyaw <= this.viewTolerance.yaw && dpitch <= this.viewTolerance.pitch;
-      }
-
-      isMenuVisible() {
-        return this.dragging || this.isLookingAtMenuSection();
-      }
-
-      // Zona justo debajo del menú donde hacer PINZA lo mueve
-      getBelowHandleBounds() {
+      // Devuelve la posición en pantalla considerando el ancla del giroscopio donde se abrió
+      getEffectiveMenuRect() {
+        if (!this.enabled || !this.hasData || this.dragging) {
+          return this.menuRect;
+        }
         const halfW = this.menuRect.w * 0.5;
-        const top = this.menuRect.y + this.menuRect.h * 0.5 + 0.008;
-        const bottom = top + this.menuRect.handleH;
+        const halfH = this.menuRect.h * 0.5;
+        const dyaw = this._shortestAngleDiff(this.yaw, this.anchoredGyro.yaw);
+        const dpitch = this.pitch - this.anchoredGyro.pitch;
+
+        // Desplazamiento sutil ligado al giroscopio respecto al punto donde quedó fijado
+        const offsetX = (dyaw / 45) * 0.14;
+        const offsetY = (dpitch / 35) * 0.12;
+
+        const x = Math.max(halfW + 0.02, Math.min(0.98 - halfW, this.menuRect.x + offsetX));
+        const y = Math.max(
+          halfH + 0.02,
+          Math.min(0.84 - halfH - this.menuRect.handleH, this.menuRect.y + offsetY)
+        );
+
+        return { ...this.menuRect, x, y };
+      }
+
+      getBelowHandleBounds() {
+        const rect = this.getEffectiveMenuRect();
+        const halfW = rect.w * 0.5;
+        const top = rect.y + rect.h * 0.5 + 0.008;
+        const bottom = top + rect.handleH;
         return {
-          left: this.menuRect.x - halfW,
-          right: this.menuRect.x + halfW,
+          left: rect.x - halfW,
+          right: rect.x + halfW,
           top,
           bottom
         };
@@ -1032,15 +1051,38 @@
         return nx >= b.left && nx <= b.right && ny >= b.top && ny <= b.bottom;
       }
 
-      // Actualiza el arrastre del menú usando PINZA justo debajo del menú
       updateWithHands(hands) {
-        if (!Array.isArray(hands) || !this.isMenuVisible()) {
+        if (!Array.isArray(hands)) return;
+
+        const now = performance.now();
+        const hasOpenPalm = hands.some((h) => h.gesture === "MANO ABIERTA");
+
+        // Abrir o cerrar el menú al detectar MANO ABIERTA (flanco de entrada con cooldown)
+        if (hasOpenPalm && !this._wasOpenPalmActive && now - this._lastToggleTime > this.toggleCooldownMs) {
+          this._lastToggleTime = now;
+          this.isOpen = !this.isOpen;
+          this.dragging = false;
+          this.activePinchHandIndex = null;
+
+          if (this.isOpen) {
+            // Fija la posición actual del giroscopio al abrir con MANO ABIERTA
+            this.anchoredGyro = { yaw: this.yaw, pitch: this.pitch };
+            if (this.enabled) {
+              this.onStatusChange("active", "Menú fijado (PINZA abajo)");
+            }
+          } else if (this.enabled) {
+            this.onStatusChange("active", "Activo (Mano abierta)");
+          }
+        }
+        this._wasOpenPalmActive = hasOpenPalm;
+
+        if (!this.isOpen) {
           this.dragging = false;
           this.activePinchHandIndex = null;
           return;
         }
 
-        // Si ya estamos arrastrando con una mano en PINZA, seguimos moviendo
+        // Si ya estamos arrastrando el menú con PINZA
         if (this.dragging && this.activePinchHandIndex !== null) {
           const h = hands[this.activePinchHandIndex];
           if (h && h.gesture === "PINZA") {
@@ -1052,7 +1094,12 @@
             const nextY = cy + this.dragOffsetY;
 
             this.menuRect.x = Math.max(halfW + 0.02, Math.min(0.98 - halfW, nextX));
-            this.menuRect.y = Math.max(halfH + 0.02, Math.min(0.84 - halfH - this.menuRect.handleH, nextY));
+            this.menuRect.y = Math.max(
+              halfH + 0.02,
+              Math.min(0.84 - halfH - this.menuRect.handleH, nextY)
+            );
+            // Actualiza el ancla del giroscopio a la nueva posición donde se dejó el menú
+            this.anchoredGyro = { yaw: this.yaw, pitch: this.pitch };
             return;
           } else {
             this.dragging = false;
@@ -1060,13 +1107,16 @@
           }
         }
 
-        // Buscar si alguna mano hace PINZA justo debajo del menú
+        // Detectar si alguna mano hace PINZA justo debajo del menú para moverlo
+        const rect = this.getEffectiveMenuRect();
         for (let i = 0; i < hands.length; i++) {
           const h = hands[i];
           if (h.gesture === "PINZA") {
             const cx = (h.points.thumbTip.x + h.points.indexTip.x) * 0.5;
             const cy = (h.points.thumbTip.y + h.points.indexTip.y) * 0.5;
             if (this.isPointInBelowHandle(cx, cy)) {
+              this.menuRect.x = rect.x;
+              this.menuRect.y = rect.y;
               this.dragging = true;
               this.activePinchHandIndex = i;
               this.dragOffsetX = this.menuRect.x - cx;
@@ -1180,8 +1230,6 @@
     }
 
     const gyroMenu = new GyroMenuController({
-      targetSection: { yaw: 22, pitch: 0 },
-      viewTolerance: { yaw: 16, pitch: 14 },
       onStatusChange(status, label) {
         diagGyro.textContent = label;
         if (status === "active") {
@@ -1313,32 +1361,28 @@
     function drawGyroMenuOverlay(ctx, width, height) {
       if (!gyroMenu.enabled) return;
 
-      const looking = gyroMenu.isLookingAtMenuSection();
-      const visible = gyroMenu.isMenuVisible();
-
       ctx.save();
-
-      // Indicador discreto de sección del giroscopio arriba a la izquierda
-      ctx.font = "bold 14px system-ui, sans-serif";
-      ctx.fillStyle = looking ? "#4ade80" : "rgba(241, 245, 249, 0.75)";
+      ctx.font = "bold 13px system-ui, sans-serif";
+      ctx.fillStyle = gyroMenu.isOpen ? "#4ade80" : "rgba(241, 245, 249, 0.78)";
       ctx.fillText(
-        `Giro Yaw:${gyroMenu.yaw.toFixed(0)}° (Zona:${gyroMenu.targetSection.yaw}°)`,
+        gyroMenu.isOpen
+          ? `Giro ${gyroMenu.yaw.toFixed(0)}° | Menú FIJADO`
+          : `Giro ${gyroMenu.yaw.toFixed(0)}° | Haz MANO ABIERTA para abrir`,
         14,
         24
       );
 
-      if (!visible) {
+      if (!gyroMenu.isOpen) {
         ctx.restore();
         return;
       }
 
-      const { x, y, w, h } = gyroMenu.menuRect;
+      const { x, y, w, h } = gyroMenu.getEffectiveMenuRect();
       const boxW = w * width;
       const boxH = h * height;
       const boxX = x * width - boxW * 0.5;
       const boxY = y * height - boxH * 0.5;
 
-      // Panel del menú
       ctx.fillStyle = "rgba(15, 23, 42, 0.86)";
       ctx.strokeStyle = gyroMenu.dragging ? "#4ade80" : "#38bdf8";
       ctx.lineWidth = 3;
@@ -1480,7 +1524,6 @@
 
       ctx.restore();
 
-      // Dibujar menú UI sin espejar texto aunque la cámara sea frontal
       drawGyroMenuOverlay(ctx, canvas.width, canvas.height);
     }
 
