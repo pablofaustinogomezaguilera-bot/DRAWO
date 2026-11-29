@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>PAX Vision - Diagnóstico y Detección de Manos</title>
+  <title>PAX Vision - UI Giroscopio y Detección de Manos</title>
   <style>
     :root {
       --bg-main: #090d16;
@@ -63,6 +63,11 @@
 
     .brand span {
       color: var(--accent);
+    }
+
+    .top-actions {
+      display: flex;
+      gap: 6px;
     }
 
     .btn-diag-toggle {
@@ -249,6 +254,7 @@
 
     .controls {
       display: flex;
+      flex-wrap: wrap;
       gap: 8px;
       padding: 8px 12px;
       background: var(--bg-panel);
@@ -257,12 +263,12 @@
     }
 
     .ctrl-btn {
-      flex: 1 1 0;
+      flex: 1 1 110px;
       min-width: 0;
-      padding: 10px 8px;
+      padding: 9px 8px;
       border-radius: 8px;
       border: none;
-      font-size: 0.8rem;
+      font-size: 0.78rem;
       font-weight: 700;
       cursor: pointer;
       transition: transform 0.08s ease, opacity 0.2s ease;
@@ -280,6 +286,17 @@
     #btn-camera {
       background: var(--accent);
       color: #061322;
+    }
+
+    #btn-gyro {
+      background: #0f766e;
+      color: #f0fdfa;
+      border: 1px solid #14b8a6;
+    }
+
+    #btn-gyro.active {
+      background: #10b981;
+      color: #052e16;
     }
 
     #btn-switch-cam {
@@ -304,7 +321,10 @@
   <div class="app">
     <header class="topbar">
       <div class="brand">PAX <span>VISION</span></div>
-      <button id="btn-toggle-diag" class="btn-diag-toggle" type="button">Diagnóstico</button>
+      <div class="top-actions">
+        <button id="btn-recenter-gyro" class="btn-diag-toggle" type="button">Centrar Giro</button>
+        <button id="btn-toggle-diag" class="btn-diag-toggle" type="button">Diagnóstico</button>
+      </div>
     </header>
 
     <section id="diagnostics-panel" class="diagnostics" aria-label="Diagnóstico técnico">
@@ -324,6 +344,10 @@
         <div class="diag-item">
           <span class="diag-label">Cámara:</span>
           <span id="diag-cam" class="diag-val st-info">Inactiva</span>
+        </div>
+        <div class="diag-item">
+          <span class="diag-label">Giroscopio:</span>
+          <span id="diag-gyro" class="diag-val st-info">Inactivo</span>
         </div>
         <div class="diag-item">
           <span class="diag-label">MediaPipe:</span>
@@ -372,6 +396,7 @@
 
     <footer class="controls">
       <button id="btn-camera" class="ctrl-btn" type="button">Iniciar cámara</button>
+      <button id="btn-gyro" class="ctrl-btn" type="button">Activar giroscopio</button>
       <button id="btn-switch-cam" class="ctrl-btn" type="button" disabled>Usar frontal</button>
       <button id="btn-vr" class="ctrl-btn" type="button">Modo VR: OFF</button>
     </footer>
@@ -391,7 +416,6 @@
       constructor(options = {}) {
         this.maxHands = options.maxHands ?? 2;
         this.facingMode = options.facingMode ?? "environment";
-        // Umbrales ajustados para mantener el seguimiento en movimiento continuo (menú y arrastre)
         this.minDetectionConfidence = options.minDetectionConfidence ?? 0.5;
         this.minPresenceConfidence = options.minPresenceConfidence ?? 0.4;
         this.minTrackingConfidence = options.minTrackingConfidence ?? 0.35;
@@ -723,7 +747,6 @@
           const rawSide = handednessList[idx]?.[0]?.categoryName;
           const key = rawSide === "Left" || rawSide === "Right" ? rawSide : `Hand_${idx}`;
 
-          // 1. Centro de la palma crudo
           const palmIndices = [0, 5, 9, 13, 17];
           let sx = 0, sy = 0, sz = 0;
           for (const i of palmIndices) {
@@ -737,7 +760,6 @@
             z: sz / palmIndices.length
           };
 
-          // 2. Suavizado EMA de la palma para movimiento fluido en menú y arrastre con PUÑO
           const alpha = this.smoothingAlpha;
           const prevSmooth = this.smoothedPalms[key];
           const palm = prevSmooth
@@ -760,7 +782,6 @@
           this.smoothedPalms[key] = { ...palm };
           this.prevSmoothedPalms[key] = { ...palm };
 
-          // 3. Los 6 puntos clave ligeros hacia fuera del núcleo
           const points = {
             palm,
             thumbTip: { x: lm[4].x, y: lm[4].y, z: lm[4].z ?? 0 },
@@ -770,13 +791,11 @@
             pinkyTip: { x: lm[20].x, y: lm[20].y, z: lm[20].z ?? 0 }
           };
 
-          // 4. Escala de referencia de la mano
           const handScale = Math.max(
             Math.hypot(lm[0].x - lm[9].x, lm[0].y - lm[9].y),
             0.05
           );
 
-          // 5. Clasificación de gesto + filtro temporal
           const rawGesture = this._classifyFromSixPoints(points, handScale);
           const gesture = this._stabilizeGesture(key, rawGesture);
 
@@ -794,7 +813,6 @@
 
       _classifyFromSixPoints(points, handScale) {
         const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) / handScale;
-
         const { palm, thumbTip, indexTip, middleTip, ringTip, pinkyTip } = points;
 
         const dThumbPalm = dist(thumbTip, palm);
@@ -810,7 +828,6 @@
         const spreadRingPinky = dist(ringTip, pinkyTip);
         const avgFingerSpread = (spreadIndexMiddle + spreadMiddleRing + spreadRingPinky) / 3;
 
-        // 1. PINZA vs PUÑO cuando pulgar e índice están cerca
         if (pinchDist < this.pinchRatioThreshold) {
           const otherPalmDists = [dMiddlePalm, dRingPalm, dPinkyPalm];
           const curledOthers = otherPalmDists.filter((d) => d < 0.74).length;
@@ -821,7 +838,6 @@
           return "PINZA";
         }
 
-        // 2. PUÑO cerrado (para agarrar/arrastrar objetos)
         const allClosedToPalm =
           dThumbPalm < 0.72 &&
           dIndexPalm < 0.76 &&
@@ -833,7 +849,6 @@
           return "PUÑO";
         }
 
-        // 3. MANO ABIERTA (exige extensión clara y apertura real en abanico para que NEUTRAL aparezca en posturas relajadas)
         const allExtendedFromPalm =
           dThumbPalm > 0.78 &&
           dIndexPalm > 1.02 &&
@@ -850,7 +865,6 @@
           return "MANO ABIERTA";
         }
 
-        // 4. NEUTRAL (pose libre para mover el anillo puntero sin activar acciones)
         return "NEUTRAL";
       }
 
@@ -873,6 +887,200 @@
       }
     }
 
+    // =========================================================================
+    // Controlador de Giroscopio y Menú UI interactivo por mirada + PINZA abajo
+    // =========================================================================
+    class GyroMenuController {
+      constructor(options = {}) {
+        this.onStatusChange = options.onStatusChange ?? (() => {});
+        this.onError = options.onError ?? (() => {});
+
+        this.enabled = false;
+        this.hasData = false;
+        this.rawAlpha = 0;
+        this.rawBeta = 0;
+        this.refAlpha = null;
+        this.refBeta = null;
+
+        // Relativo a la calibración (grados): yaw (-180..180), pitch (-90..90)
+        this.yaw = 0;
+        this.pitch = 0;
+
+        // Sección del giroscopio donde aparece el menú (ej. 22° a la derecha, 0° vertical)
+        this.targetSection = options.targetSection ?? { yaw: 22, pitch: 0 };
+        this.viewTolerance = options.viewTolerance ?? { yaw: 16, pitch: 14 };
+
+        // Posición normalizada (0..1) del menú en el lienzo
+        this.menuRect = {
+          x: 0.56,
+          y: 0.22,
+          w: 0.36,
+          h: 0.30,
+          handleH: 0.065 // Franja justo debajo del menú para agarrar con PINZA
+        };
+
+        this.dragging = false;
+        this.dragOffsetX = 0;
+        this.dragOffsetY = 0;
+        this.activePinchHandIndex = null;
+
+        this._handleOrientation = this._handleOrientation.bind(this);
+      }
+
+      async requestAndEnable() {
+        if (!window.isSecureContext) {
+          this.onStatusChange("error", "Sin HTTPS");
+          this.onError("gyro", "El giroscopio requiere HTTPS o localhost en navegadores modernos.");
+          return false;
+        }
+
+        if (typeof window.DeviceOrientationEvent === "undefined") {
+          this.onStatusChange("error", "No soportado");
+          this.onError("gyro", "Este dispositivo o navegador no soporta DeviceOrientationEvent.");
+          return false;
+        }
+
+        try {
+          if (typeof DeviceOrientationEvent.requestPermission === "function") {
+            const resp = await DeviceOrientationEvent.requestPermission();
+            if (resp !== "granted") {
+              this.onStatusChange("error", "Permiso denegado");
+              this.onError("gyro", "Permiso de giroscopio denegado por el usuario.");
+              return false;
+            }
+          }
+
+          if (!this.enabled) {
+            window.addEventListener("deviceorientation", this._handleOrientation, true);
+            this.enabled = true;
+          }
+
+          this.onStatusChange("active", "Activo (gira para ver)");
+          return true;
+        } catch (err) {
+          this.onStatusChange("error", "Error giroscopio");
+          this.onError("gyro", `No se pudo activar el giroscopio: ${err?.message || err}`);
+          return false;
+        }
+      }
+
+      disable() {
+        if (this.enabled) {
+          window.removeEventListener("deviceorientation", this._handleOrientation, true);
+        }
+        this.enabled = false;
+        this.hasData = false;
+        this.dragging = false;
+        this.activePinchHandIndex = null;
+        this.onStatusChange("idle", "Inactivo");
+      }
+
+      recenter() {
+        if (!this.hasData) return;
+        this.refAlpha = this.rawAlpha;
+        this.refBeta = this.rawBeta;
+        this.yaw = 0;
+        this.pitch = 0;
+      }
+
+      _shortestAngleDiff(a, b) {
+        let diff = ((a - b + 540) % 360) - 180;
+        return diff;
+      }
+
+      _handleOrientation(event) {
+        if (event.alpha === null || event.beta === null) return;
+        this.rawAlpha = event.alpha;
+        this.rawBeta = event.beta;
+
+        if (!this.hasData) {
+          this.refAlpha = this.rawAlpha;
+          this.refBeta = this.rawBeta;
+          this.hasData = true;
+        }
+
+        this.yaw = this._shortestAngleDiff(this.rawAlpha, this.refAlpha);
+        this.pitch = Math.max(-90, Math.min(90, this.rawBeta - this.refBeta));
+      }
+
+      isLookingAtMenuSection() {
+        if (!this.enabled || !this.hasData) return false;
+        const dyaw = Math.abs(this.yaw - this.targetSection.yaw);
+        const dpitch = Math.abs(this.pitch - this.targetSection.pitch);
+        return dyaw <= this.viewTolerance.yaw && dpitch <= this.viewTolerance.pitch;
+      }
+
+      isMenuVisible() {
+        return this.dragging || this.isLookingAtMenuSection();
+      }
+
+      // Zona justo debajo del menú donde hacer PINZA lo mueve
+      getBelowHandleBounds() {
+        const halfW = this.menuRect.w * 0.5;
+        const top = this.menuRect.y + this.menuRect.h * 0.5 + 0.008;
+        const bottom = top + this.menuRect.handleH;
+        return {
+          left: this.menuRect.x - halfW,
+          right: this.menuRect.x + halfW,
+          top,
+          bottom
+        };
+      }
+
+      isPointInBelowHandle(nx, ny) {
+        const b = this.getBelowHandleBounds();
+        return nx >= b.left && nx <= b.right && ny >= b.top && ny <= b.bottom;
+      }
+
+      // Actualiza el arrastre del menú usando PINZA justo debajo del menú
+      updateWithHands(hands) {
+        if (!Array.isArray(hands) || !this.isMenuVisible()) {
+          this.dragging = false;
+          this.activePinchHandIndex = null;
+          return;
+        }
+
+        // Si ya estamos arrastrando con una mano en PINZA, seguimos moviendo
+        if (this.dragging && this.activePinchHandIndex !== null) {
+          const h = hands[this.activePinchHandIndex];
+          if (h && h.gesture === "PINZA") {
+            const cx = (h.points.thumbTip.x + h.points.indexTip.x) * 0.5;
+            const cy = (h.points.thumbTip.y + h.points.indexTip.y) * 0.5;
+            const halfW = this.menuRect.w * 0.5;
+            const halfH = this.menuRect.h * 0.5;
+            const nextX = cx + this.dragOffsetX;
+            const nextY = cy + this.dragOffsetY;
+
+            this.menuRect.x = Math.max(halfW + 0.02, Math.min(0.98 - halfW, nextX));
+            this.menuRect.y = Math.max(halfH + 0.02, Math.min(0.84 - halfH - this.menuRect.handleH, nextY));
+            return;
+          } else {
+            this.dragging = false;
+            this.activePinchHandIndex = null;
+          }
+        }
+
+        // Buscar si alguna mano hace PINZA justo debajo del menú
+        for (let i = 0; i < hands.length; i++) {
+          const h = hands[i];
+          if (h.gesture === "PINZA") {
+            const cx = (h.points.thumbTip.x + h.points.indexTip.x) * 0.5;
+            const cy = (h.points.thumbTip.y + h.points.indexTip.y) * 0.5;
+            if (this.isPointInBelowHandle(cx, cy)) {
+              this.dragging = true;
+              this.activePinchHandIndex = i;
+              this.dragOffsetX = this.menuRect.x - cx;
+              this.dragOffsetY = this.menuRect.y - cy;
+              return;
+            }
+          }
+        }
+      }
+    }
+
+    // =========================================================================
+    // Interfaz, diagnóstico, renderizado Normal / VR y telemetría
+    // =========================================================================
     const videoEl = document.getElementById("video-source");
     const singleViewEl = document.getElementById("single-view");
     const vrViewEl = document.getElementById("vr-view");
@@ -887,6 +1095,8 @@
     const ctxVrRight = canvasVrRight.getContext("2d");
 
     const btnCamera = document.getElementById("btn-camera");
+    const btnGyro = document.getElementById("btn-gyro");
+    const btnRecenterGyro = document.getElementById("btn-recenter-gyro");
     const btnSwitchCam = document.getElementById("btn-switch-cam");
     const btnVr = document.getElementById("btn-vr");
     const btnToggleDiag = document.getElementById("btn-toggle-diag");
@@ -897,6 +1107,7 @@
     const diagApi = document.getElementById("diag-api");
     const diagPerm = document.getElementById("diag-perm");
     const diagCam = document.getElementById("diag-cam");
+    const diagGyro = document.getElementById("diag-gyro");
     const diagMp = document.getElementById("diag-mp");
     const diagHands = document.getElementById("diag-hands");
 
@@ -910,6 +1121,7 @@
     const activeErrors = {
       env: "",
       camera: "",
+      gyro: "",
       mediapipe: "",
       detection: ""
     };
@@ -966,6 +1178,31 @@
         btnSwitchCam.textContent = "Usar trasera";
       }
     }
+
+    const gyroMenu = new GyroMenuController({
+      targetSection: { yaw: 22, pitch: 0 },
+      viewTolerance: { yaw: 16, pitch: 14 },
+      onStatusChange(status, label) {
+        diagGyro.textContent = label;
+        if (status === "active") {
+          diagGyro.className = "diag-val st-ok";
+          clearError("gyro");
+          btnGyro.textContent = "Giroscopio: ON";
+          btnGyro.classList.add("active");
+        } else if (status === "error") {
+          diagGyro.className = "diag-val st-err";
+          btnGyro.textContent = "Activar giroscopio";
+          btnGyro.classList.remove("active");
+        } else {
+          diagGyro.className = "diag-val st-info";
+          btnGyro.textContent = "Activar giroscopio";
+          btnGyro.classList.remove("active");
+        }
+      },
+      onError(cat, msg) {
+        setError(cat, msg);
+      }
+    });
 
     const vision = new PAXVision({
       maxHands: 2,
@@ -1039,6 +1276,7 @@
       onHandsUpdate(hands, meta) {
         if (Array.isArray(hands)) {
           latestHands = hands;
+          gyroMenu.updateWithHands(latestHands);
         }
 
         if (vision.cameraActive) {
@@ -1070,6 +1308,81 @@
 
     function clearCanvas(canvas, ctx) {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+
+    function drawGyroMenuOverlay(ctx, width, height) {
+      if (!gyroMenu.enabled) return;
+
+      const looking = gyroMenu.isLookingAtMenuSection();
+      const visible = gyroMenu.isMenuVisible();
+
+      ctx.save();
+
+      // Indicador discreto de sección del giroscopio arriba a la izquierda
+      ctx.font = "bold 14px system-ui, sans-serif";
+      ctx.fillStyle = looking ? "#4ade80" : "rgba(241, 245, 249, 0.75)";
+      ctx.fillText(
+        `Giro Yaw:${gyroMenu.yaw.toFixed(0)}° (Zona:${gyroMenu.targetSection.yaw}°)`,
+        14,
+        24
+      );
+
+      if (!visible) {
+        ctx.restore();
+        return;
+      }
+
+      const { x, y, w, h } = gyroMenu.menuRect;
+      const boxW = w * width;
+      const boxH = h * height;
+      const boxX = x * width - boxW * 0.5;
+      const boxY = y * height - boxH * 0.5;
+
+      // Panel del menú
+      ctx.fillStyle = "rgba(15, 23, 42, 0.86)";
+      ctx.strokeStyle = gyroMenu.dragging ? "#4ade80" : "#38bdf8";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(boxX, boxY, boxW, boxH, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "bold 16px system-ui, sans-serif";
+      ctx.fillText("MENÚ PAX VR", boxX + 14, boxY + 26);
+
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "13px system-ui, sans-serif";
+      ctx.fillText("• Reanudar / Jugar", boxX + 14, boxY + 52);
+      ctx.fillText("• Ajustes", boxX + 14, boxY + 74);
+      ctx.fillText("• Salir", boxX + 14, boxY + 96);
+
+      // Franja justo debajo del menú para agarrar con PINZA y mover
+      const handle = gyroMenu.getBelowHandleBounds();
+      const hx = handle.left * width;
+      const hy = handle.top * height;
+      const hw = (handle.right - handle.left) * width;
+      const hh = (handle.bottom - handle.top) * height;
+
+      ctx.fillStyle = gyroMenu.dragging
+        ? "rgba(74, 222, 128, 0.35)"
+        : "rgba(255, 255, 255, 0.16)";
+      ctx.strokeStyle = gyroMenu.dragging ? "#4ade80" : "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(hx, hy, hw, hh, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 12px system-ui, sans-serif";
+      ctx.fillText(
+        gyroMenu.dragging ? "Moviendo menú (PINZA)..." : "PINZA aquí para mover",
+        hx + 10,
+        hy + hh * 0.62
+      );
+
+      ctx.restore();
     }
 
     function drawHandOverlay(ctx, width, height, hand) {
@@ -1109,7 +1422,6 @@
         ctx.stroke();
       });
 
-      // Centro de la palma
       ctx.beginPath();
       ctx.arc(px, py, 9, 0, Math.PI * 2);
       ctx.fillStyle = "#f43f5e";
@@ -1118,19 +1430,16 @@
       ctx.strokeStyle = "#ffffff";
       ctx.stroke();
 
-      // Puntero tipo anillo blanco hueco (siempre visible al detectar mano)
       const cursorX = ((thumbTip.x + indexTip.x) * 0.5) * width;
       const cursorY = ((thumbTip.y + indexTip.y) * 0.5) * height;
       const radius = hand.gesture === "PINZA" ? 11 : 18;
 
-      // Halo oscuro para contrastar sobre fondos muy iluminados al aire libre
       ctx.beginPath();
       ctx.arc(cursorX, cursorY, radius, 0, Math.PI * 2);
       ctx.lineWidth = 6;
       ctx.strokeStyle = "rgba(0, 0, 0, 0.55)";
       ctx.stroke();
 
-      // Anillo principal blanco (o verde al hacer pinza)
       ctx.beginPath();
       ctx.arc(cursorX, cursorY, radius, 0, Math.PI * 2);
       ctx.lineWidth = 3.5;
@@ -1146,6 +1455,7 @@
 
       if (!vision.cameraActive || !vw || !vh) {
         clearCanvas(canvas, ctx);
+        drawGyroMenuOverlay(ctx, canvas.width || 640, canvas.height || 480);
         return;
       }
 
@@ -1169,6 +1479,9 @@
       }
 
       ctx.restore();
+
+      // Dibujar menú UI sin espejar texto aunque la cámara sea frontal
+      drawGyroMenuOverlay(ctx, canvas.width, canvas.height);
     }
 
     function renderCurrentView() {
@@ -1215,6 +1528,20 @@
 
     btnToggleDiag.addEventListener("click", () => {
       diagPanel.classList.toggle("collapsed");
+    });
+
+    btnGyro.addEventListener("click", async () => {
+      if (!gyroMenu.enabled) {
+        await gyroMenu.requestAndEnable();
+      } else {
+        gyroMenu.disable();
+      }
+      renderCurrentView();
+    });
+
+    btnRecenterGyro.addEventListener("click", () => {
+      gyroMenu.recenter();
+      renderCurrentView();
     });
 
     btnCamera.addEventListener("click", async () => {
