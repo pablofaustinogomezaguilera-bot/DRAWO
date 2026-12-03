@@ -167,7 +167,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 <button id="medkitBtn" class="hidden" onclick="triggerMedkitAction()">🩹 BOTIQUÍN (30🪙)</button>
 </div>
 <div id="message">¡Atrapa a los arqueros!</div>
-<p class="small" id="controlsHint">Usa el joystick para moverte.</p>
+<p class="small" id="controlsHint">Usa el joystick o WASD / Flechas para moverte.</p>
 <button onclick="backToMenu()">Volver al menú</button>
 </div>
 
@@ -193,7 +193,7 @@ const MEDKIT_COST=30;
 const PEER_PREFIX="cazador-party-v1-";
 const PLAYER_COLORS=["#e84c4c","#4ea8de","#a855f7","#f97316"];
 
-let player,players=[],archers,ropes;
+let player,archers,ropes;
 let running=false,defeated=0,total=5;
 let mainDefeated=false,lastTime=0;
 let coins=Number(localStorage.getItem("hunterCoins")||0);
@@ -207,12 +207,12 @@ let isHost=false;
 let myPeerId="";
 let peer=null;
 let hostConn=null;
-let clientConns=[]; // peerId -> DataConnection
+let clientConns=[];
 let partyMaxPlayers=2;
 let partyArchersCount=5;
 let partyRound=1;
-let partyPlayers=[]; // [{id, name, color, coins, hasMedkit, downed, invuln, x, y, r, inputDx, inputDy}]
-let lastSnapshot=null;
+let partyPlayers=[];
+let campaignEndedAllDowned=false;
 
 const rewards=[0,5,12,17,22,30,36,42,50,60,75];
 document.getElementById("coins").textContent=coins;
@@ -229,7 +229,7 @@ function getMe(){
 function findNearestDowned(me){
  if(!me||me.downed)return null;
  let best=null;
- let bestDist=65; // distancia cercana para aplicar el botiquín
+ let bestDist=65;
  for(const p of partyPlayers){
   if(p.id===me.id||!p.downed)continue;
   const d=distance(me,p);
@@ -240,7 +240,6 @@ function findNearestDowned(me){
  return best?best.target:null;
 }
 
-// UI BOTÓN DINÁMICO DE BOTIQUÍN
 function updateMedkitUI(){
  const btn=document.getElementById("medkitBtn");
  const statusWrap=document.getElementById("medkitStatusWrap");
@@ -261,7 +260,7 @@ function updateMedkitUI(){
   return;
  }
 
- statusEl.textContent=me.hasMedkit?"Listo (1)":"No";
+ statusEl.textContent=me.hasMedkit?"Listo":"No";
 
  if(me.downed){
   btn.textContent="💫 CAÍDO";
@@ -273,17 +272,17 @@ function updateMedkitUI(){
  if(me.hasMedkit){
   const nearbyDowned=findNearestDowned(me);
   if(nearbyDowned){
-   btn.textContent="🩹 REVIVIR A "+nearbyDowned.name;
+   btn.textContent="🩹 REVIVIR A "+nearbyDowned.name+" [E/ESPACIO]";
    btn.disabled=false;
    btn.classList.add("ready-use");
   }else{
-   btn.textContent="🩹 TIENES BOTIQUÍN (Acércate)";
+   btn.textContent="🩹 BOTIQUÍN LISTO (Acércate)";
    btn.disabled=true;
    btn.classList.remove("ready-use");
   }
  }else{
   btn.classList.remove("ready-use");
-  btn.textContent="🩹 COMPRAR BOTIQUÍN ("+MEDKIT_COST+"🪙)";
+  btn.textContent="🩹 COMPRAR BOTIQUÍN ("+MEDKIT_COST+"🪙) [E/ESPACIO]";
   btn.disabled=me.coins<MEDKIT_COST;
  }
 }
@@ -350,9 +349,14 @@ function closePartyMenu(){
  destroyPeer();
  isPartyMode=false;
  isHost=false;
+ partyPlayers=[];
  document.getElementById("modeBadge").textContent="Modo individual";
  document.getElementById("partyMenu").classList.add("hidden");
  document.getElementById("menu").classList.remove("hidden");
+}
+function leavePartySession(){
+ running=false;
+ closePartyMenu();
 }
 function showCreateParty(){
  document.getElementById("partyChoices").classList.add("hidden");
@@ -407,6 +411,7 @@ function createParty(){
  partyMaxPlayers=Number(document.getElementById("partyPlayers").value);
  partyArchersCount=Number(document.getElementById("partyArchers").value);
  partyRound=1;
+ campaignEndedAllDowned=false;
  currentRoomCode=generateRoomCode();
  isPartyMode=true;
  isHost=true;
@@ -445,6 +450,11 @@ function createParty(){
    "Sala lista. Comparte el enlace o código con tus amigos ("+partyMaxPlayers+" jugadores, "+partyArchersCount+" arqueros).";
  });
 
+ peer.on("error",err=>{
+  document.getElementById("createdRoomInfo").textContent=
+   "Aviso de conexión ("+(err.type||"error")+"). Si estás en local, prueba con un servidor local o en tu repositorio.";
+ });
+
  peer.on("connection",conn=>{
   conn.on("open",()=>{
    if(partyPlayers.length>=partyMaxPlayers||running){
@@ -468,8 +478,912 @@ function createParty(){
     inputDx:0,
     inputDy:0
    });
+   renderLobbyLists();
    conn.send({
     type:"welcome",
     yourId:conn.peer,
     maxPlayers:partyMaxPlayers,
-    archersCount:party
+    archersCount:partyArchersCount,
+    round:partyRound,
+    players:partyPlayers.map(p=>({id:p.id,name:p.name,color:p.color,coins:p.coins}))
+   });
+   broadcastToClients({
+    type:"lobby_update",
+    players:partyPlayers.map(p=>({id:p.id,name:p.name,color:p.color,coins:p.coins}))
+   });
+  });
+
+  conn.on("data",data=>{
+   if(!data||!data.type)return;
+   const p=partyPlayers.find(pl=>pl.id===conn.peer);
+   if(!p)return;
+   if(data.type==="input"){
+    p.inputDx=clamp(Number(data.dx)||0,-1,1);
+    p.inputDy=clamp(Number(data.dy)||0,-1,1);
+   }else if(data.type==="medkit_action"){
+    handlePartyMedkitAction(conn.peer);
+   }
+  });
+
+  conn.on("close",()=>{
+   clientConns=clientConns.filter(c=>c!==conn);
+   partyPlayers=partyPlayers.filter(pl=>pl.id!==conn.peer);
+   partyPlayers.forEach((pl,i)=>{
+    if(i>0)pl.name="J"+(i+1);
+   });
+   renderLobbyLists();
+   broadcastToClients({
+    type:"lobby_update",
+    players:partyPlayers.map(p=>({id:p.id,name:p.name,color:p.color,coins:p.coins}))
+   });
+  });
+ });
+}
+
+async function copyRoomLink(){
+ const field=document.getElementById("roomLink");
+ try{
+  await navigator.clipboard.writeText(field.value);
+  alert("¡Enlace copiado!");
+ }catch(e){
+  field.focus();field.select();
+  const ok=document.execCommand("copy");
+  alert(ok?"¡Enlace copiado!":"No se pudo copiar. Selecciona y copia el enlace.");
+ }
+}
+function validRoomCode(code){
+ return /^[A-ZÑ][1-9][A-ZÑ][1-9][A-ZÑ][1-9]$/.test(code);
+}
+function joinParty(){
+ const input=document.getElementById("joinCode");
+ const code=input.value.trim().toUpperCase().replace(/\s/g,"");
+ const msg=document.getElementById("joinMessage");
+ if(!validRoomCode(code)){
+  msg.textContent="Código inválido. Debe tener el formato letra-número-letra-número-letra-número.";
+  return;
+ }
+ destroyPeer();
+ currentRoomCode=code;
+ isPartyMode=true;
+ isHost=false;
+ campaignEndedAllDowned=false;
+ document.getElementById("modeBadge").textContent="Modo Party (Jugador)";
+
+ const url=new URL(window.location.href);
+ url.searchParams.set("room",code);
+ history.replaceState({},"",url.toString());
+
+ msg.textContent="Conectando a la sala "+code+"...";
+ peer=new Peer();
+
+ peer.on("open",id=>{
+  myPeerId=id;
+  hostConn=peer.connect(PEER_PREFIX+code);
+
+  hostConn.on("open",()=>{
+   msg.textContent="Conectado con el anfitrión. Esperando inicio...";
+  });
+
+  hostConn.on("data",data=>{
+   if(!data||!data.type)return;
+   if(data.type==="room_full"){
+    msg.textContent="La sala está llena o la ronda ya empezó.";
+    return;
+   }
+   if(data.type==="welcome"||data.type==="lobby_update"){
+    if(data.maxPlayers)partyMaxPlayers=data.maxPlayers;
+    if(data.archersCount)partyArchersCount=data.archersCount;
+    if(data.round)partyRound=data.round;
+    partyPlayers=data.players.map((pl,i)=>({
+     ...pl,
+     hasMedkit:false,
+     downed:false,
+     invuln:0,
+     x:450+i*24,
+     y:300,
+     r:17,
+     inputDx:0,
+     inputDy:0
+    }));
+    document.getElementById("clientLobbyBox").classList.remove("hidden");
+    renderLobbyLists();
+   }else if(data.type==="round_start"){
+    partyRound=data.round;
+    total=data.totalArchers;
+    defeated=0;
+    mainDefeated=false;
+    partyPlayers=data.players;
+    archers=data.archers;
+    ropes=data.ropes||[];
+    showPartyGameScreen();
+    document.getElementById("message").textContent=data.message||"¡Ronda "+partyRound+"! ¡Atrapa al arquero principal!";
+    running=true;
+    lastTime=performance.now();
+    requestAnimationFrame(clientLoop);
+   }else if(data.type==="state"){
+    defeated=data.defeated;
+    total=data.total;
+    partyPlayers=data.players;
+    archers=data.archers;
+    ropes=data.ropes;
+    updatePartyHudStats();
+    updateMedkitUI();
+   }else if(data.type==="event_msg"){
+    document.getElementById("message").textContent=data.text;
+   }else if(data.type==="round_over"){
+    running=false;
+    partyPlayers=data.players;
+    renderPartyRoundResult(data);
+   }else if(data.type==="open_next_round_setup"){
+    partyRound=data.nextRound;
+    partyPlayers=data.players;
+    showPartyNextRoundPanel(false);
+   }else if(data.type==="campaign_reset"){
+    running=false;
+    partyRound=1;
+    partyPlayers=data.players;
+    document.getElementById("result").classList.add("hidden");
+    document.getElementById("partyNextRoundPanel").classList.add("hidden");
+    document.getElementById("partyMenu").classList.remove("hidden");
+    document.getElementById("partyChoices").classList.add("hidden");
+    document.getElementById("createPartyPanel").classList.add("hidden");
+    document.getElementById("joinPartyPanel").classList.remove("hidden");
+    document.getElementById("clientLobbyBox").classList.remove("hidden");
+    renderLobbyLists();
+   }
+  });
+
+  hostConn.on("close",()=>{
+   if(running){
+    running=false;
+    alert("Se perdió la conexión con el anfitrión.");
+    leavePartySession();
+   }
+  });
+ });
+
+ peer.on("error",()=>{
+  msg.textContent="No se pudo conectar a la sala "+code+". Verifica que exista.";
+ });
+}
+
+function readRoomFromUrl(){
+ const params=new URLSearchParams(window.location.search);
+ const code=(params.get("room")||"").toUpperCase();
+ if(code){
+  openPartyMenu();
+  showJoinParty();
+  document.getElementById("joinCode").value=code;
+  document.getElementById("joinMessage").textContent="Detectamos un enlace de invitación. Pulsa JOIN para continuar.";
+ }
+}
+
+function spawnArchers(count){
+ const list=[];
+ for(let i=0;i<count;i++){
+  let x,y;
+  do{
+   x=rand(50,W-50);
+   y=rand(50,H-50);
+  }while(Math.hypot(x-450,y-300)<180);
+
+  list.push({
+   x,y,r:15,
+   speed:rand(75,105),
+   cooldown:rand(1,3),
+   direction:rand(0,Math.PI*2),
+   main:false,
+   alive:true,
+   change:rand(1,3),
+   shooting:false
+  });
+ }
+ list[Math.floor(Math.random()*count)].main=true;
+ return list;
+}
+
+function showPartyGameScreen(){
+ document.getElementById("menu").classList.add("hidden");
+ document.getElementById("partyMenu").classList.add("hidden");
+ document.getElementById("partyNextRoundPanel").classList.add("hidden");
+ document.getElementById("result").classList.add("hidden");
+ document.getElementById("gameArea").classList.remove("hidden");
+ document.getElementById("roundStatWrap").classList.remove("hidden");
+ document.getElementById("controlsHint").textContent="Mover: Joystick o WASD / Flechas | Botiquín (comprar/revivir): E o Espacio";
+ updatePartyHudStats();
+ updateMedkitUI();
+}
+
+function updatePartyHudStats(){
+ const me=getMe();
+ document.getElementById("coins").textContent=me?me.coins:0;
+ document.getElementById("roundStat").textContent=partyRound;
+ document.getElementById("caught").textContent=defeated;
+ document.getElementById("total").textContent=total;
+ document.getElementById("remaining").textContent=total-defeated;
+}
+
+function hostStartPartyRound(){
+ if(!isHost)return;
+ const nextSelect=document.getElementById("nextRoundArchers");
+ if(partyRound>1&&nextSelect){
+  partyArchersCount=Number(nextSelect.value);
+ }else{
+  partyArchersCount=Number(document.getElementById("partyArchers").value);
+ }
+
+ total=partyArchersCount;
+ defeated=0;
+ mainDefeated=false;
+ ropes=[];
+ keys={};
+ resetJoystick();
+ archers=spawnArchers(total);
+
+ partyPlayers.forEach((p,idx)=>{
+  p.x=420+idx*35;
+  p.y=300;
+  p.r=17;
+  p.downed=false;
+  p.invuln=1.2;
+  p.hasMedkit=false;
+  p.inputDx=0;
+  p.inputDy=0;
+ });
+
+ const startMsg="¡Ronda "+partyRound+"! ¡Atrapa al arquero principal!";
+ document.getElementById("message").textContent=startMsg;
+ showPartyGameScreen();
+ running=true;
+ lastTime=performance.now();
+
+ broadcastToClients({
+  type:"round_start",
+  round:partyRound,
+  totalArchers:total,
+  players:partyPlayers,
+  archers,
+  ropes,
+  message:startMsg
+ });
+
+ requestAnimationFrame(loop);
+}
+
+function startGame(){
+ if(isPartyMode){
+  if(isHost)hostStartPartyRound();
+  return;
+ }
+ document.getElementById("roundStatWrap").classList.add("hidden");
+ document.getElementById("medkitStatusWrap").classList.add("hidden");
+ document.getElementById("medkitBtn").classList.add("hidden");
+ document.getElementById("controlsHint").textContent="Usa el joystick o WASD / Flechas para moverte.";
+
+ total=Number(document.getElementById("amount").value);
+ defeated=0;
+ mainDefeated=false;
+ ropes=[];
+ keys={};
+ resetJoystick();
+
+ player={x:450,y:300,r:17,speed:230};
+ archers=spawnArchers(total);
+
+ document.getElementById("coins").textContent=coins;
+ document.getElementById("menu").classList.add("hidden");
+ document.getElementById("partyMenu").classList.add("hidden");
+ document.getElementById("result").classList.add("hidden");
+ document.getElementById("gameArea").classList.remove("hidden");
+
+ updateStats();
+ document.getElementById("message").textContent="¡Atrapa al arquero principal!";
+ running=true;
+ lastTime=performance.now();
+ requestAnimationFrame(loop);
+}
+
+function updateStats(){
+ document.getElementById("caught").textContent=defeated;
+ document.getElementById("total").textContent=total;
+ document.getElementById("remaining").textContent=total-defeated;
+}
+
+function loop(now){
+ if(!running)return;
+ let dt=Math.min((now-lastTime)/1000,.035);
+ lastTime=now;
+ update(dt);
+ if(running){
+  draw();
+  requestAnimationFrame(loop);
+ }
+}
+
+function clientLoop(now){
+ if(!running||isHost)return;
+ lastTime=now;
+ sendClientInput();
+ draw();
+ requestAnimationFrame(clientLoop);
+}
+
+function getLocalMoveVector(){
+ let dx=joyX;
+ let dy=joyY;
+ if(keys.left)dx-=1;
+ if(keys.right)dx+=1;
+ if(keys.up)dy-=1;
+ if(keys.down)dy+=1;
+ let len=Math.hypot(dx,dy);
+ if(len>1){dx/=len;dy/=len}
+ if(len<=0.05)return {dx:0,dy:0};
+ return {dx,dy};
+}
+
+function sendClientInput(){
+ if(!hostConn||!hostConn.open)return;
+ const v=getLocalMoveVector();
+ hostConn.send({type:"input",dx:v.dx,dy:v.dy});
+}
+
+function update(dt){
+ if(isPartyMode&&isHost){
+  updatePartyHost(dt);
+  return;
+ }
+
+ const v=getLocalMoveVector();
+ player.x+=v.dx*230*dt;
+ player.y+=v.dy*230*dt;
+ player.x=clamp(player.x,player.r,W-player.r);
+ player.y=clamp(player.y,player.r,H-player.r);
+
+ archers.forEach(a=>{
+  if(!a.alive)return;
+  let d=distance(a,player);
+  let angle=Math.atan2(a.y-player.y,a.x-player.x);
+
+  if(!a.shooting){
+   a.change-=dt;
+   if(a.change<=0){
+    a.direction=rand(0,Math.PI*2);
+    a.change=rand(1.5,3.5);
+   }
+   let moveAngle=d>260?a.direction:angle+rand(-.65,.65);
+   a.x+=Math.cos(moveAngle)*a.speed*dt;
+   a.y+=Math.sin(moveAngle)*a.speed*dt;
+   a.x=clamp(a.x,45,W-45);
+   a.y=clamp(a.y,45,H-45);
+  }
+
+  a.cooldown-=dt;
+  if(a.cooldown<=0&&d<490&&!a.shooting){
+   let vx=player.x-a.x;
+   let vy=player.y-a.y;
+   let l=Math.hypot(vx,vy);
+   if(l>0){
+    ropes.push({
+     x:a.x,y:a.y,
+     vx:vx/l*420,
+     vy:vy/l*420,
+     life:1.6,
+     owner:a
+    });
+    a.shooting=true;
+    a.cooldown=a.main?2.3:rand(3,4.5);
+   }
+  }
+
+  if(distance(a,player)<a.r+player.r){
+   a.alive=false;
+   a.shooting=false;
+   defeated++;
+
+   if(a.main){
+    mainDefeated=true;
+    document.getElementById("message").textContent="¡Arquero principal derrotado!";
+   }else{
+    document.getElementById("message").textContent="¡Arquero derrotado!";
+   }
+
+   updateStats();
+
+   if(a.main){
+    finishGame(true);
+    return;
+   }
+  }
+ });
+
+ if(!running)return;
+
+ for(let i=ropes.length-1;i>=0;i--){
+  let r=ropes[i];
+  r.x+=r.vx*dt;
+  r.y+=r.vy*dt;
+  r.life-=dt;
+
+  if(Math.hypot(r.x-player.x,r.y-player.y)<player.r+7){
+   finishGame(false);
+   return;
+  }
+  if(r.life<=0||r.x<0||r.x>W||r.y<0||r.y>H){
+   if(r.owner)r.owner.shooting=false;
+   ropes.splice(i,1);
+  }
+ }
+}
+
+function findNearestAlivePlayer(fromPos){
+ let best=null;
+ let bestDist=Infinity;
+ for(const p of partyPlayers){
+  if(p.downed)continue;
+  const d=distance(fromPos,p);
+  if(d<bestDist){
+   bestDist=d;
+   best=p;
+  }
+ }
+ return best;
+}
+
+function updatePartyHost(dt){
+ const hostMe=partyPlayers.find(p=>p.id===myPeerId);
+ if(hostMe){
+  const v=getLocalMoveVector();
+  hostMe.inputDx=v.dx;
+  hostMe.inputDy=v.dy;
+ }
+
+ for(const p of partyPlayers){
+  if(p.invuln>0)p.invuln=Math.max(0,p.invuln-dt);
+  if(!p.downed){
+   p.x+=p.inputDx*230*dt;
+   p.y+=p.inputDy*230*dt;
+   p.x=clamp(p.x,p.r,W-p.r);
+   p.y=clamp(p.y,p.r,H-p.r);
+  }
+ }
+
+ archers.forEach(a=>{
+  if(!a.alive)return;
+  const target=findNearestAlivePlayer(a);
+  if(!target)return;
+
+  let d=distance(a,target);
+  let angle=Math.atan2(a.y-target.y,a.x-target.x);
+
+  if(!a.shooting){
+   a.change-=dt;
+   if(a.change<=0){
+    a.direction=rand(0,Math.PI*2);
+    a.change=rand(1.5,3.5);
+   }
+   let moveAngle=d>260?a.direction:angle+rand(-.65,.65);
+   a.x+=Math.cos(moveAngle)*a.speed*dt;
+   a.y+=Math.sin(moveAngle)*a.speed*dt;
+   a.x=clamp(a.x,45,W-45);
+   a.y=clamp(a.y,45,H-45);
+  }
+
+  a.cooldown-=dt;
+  if(a.cooldown<=0&&d<490&&!a.shooting){
+   let vx=target.x-a.x;
+   let vy=target.y-a.y;
+   let l=Math.hypot(vx,vy);
+   if(l>0){
+    ropes.push({
+     x:a.x,y:a.y,
+     vx:vx/l*420,
+     vy:vy/l*420,
+     life:1.6
+    });
+    a.shooting=true;
+    a.cooldown=a.main?2.3:rand(3,4.5);
+   }
+  }
+
+  for(const p of partyPlayers){
+   if(p.downed)continue;
+   if(distance(a,p)<a.r+p.r){
+    a.alive=false;
+    a.shooting=false;
+    defeated++;
+    if(a.main){
+     mainDefeated=true;
+     finishPartyRound(true);
+     return;
+    }else{
+     broadcastEvent("¡"+p.name+" derrotó a un arquero!");
+    }
+    break;
+   }
+  }
+ });
+
+ if(!running)return;
+
+ for(let i=ropes.length-1;i>=0;i--){
+  let r=ropes[i];
+  r.x+=r.vx*dt;
+  r.y+=r.vy*dt;
+  r.life-=dt;
+
+  let hitSomeone=false;
+  for(const p of partyPlayers){
+   if(p.downed||p.invuln>0)continue;
+   if(Math.hypot(r.x-p.x,r.y-p.y)<p.r+7){
+    p.downed=true;
+    p.inputDx=0;
+    p.inputDy=0;
+    ropes.splice(i,1);
+    hitSomeone=true;
+
+    const aliveCount=partyPlayers.filter(pl=>!pl.downed).length;
+    if(aliveCount===0){
+     finishPartyRound(false);
+     return;
+    }else{
+     broadcastEvent("¡Atraparon a "+p.name+"! Quedan "+aliveCount+" en pie.");
+    }
+    break;
+   }
+  }
+  if(hitSomeone)continue;
+
+  if(r.life<=0||r.x<0||r.x>W||r.y<0||r.y>H){
+   ropes.splice(i,1);
+  }
+ }
+
+ updatePartyHudStats();
+ updateMedkitUI();
+
+ broadcastToClients({
+  type:"state",
+  defeated,
+  total,
+  players:partyPlayers,
+  archers,
+  ropes
+ });
+}
+
+function finishPartyRound(won){
+ if(!running)return;
+ running=false;
+ keys={};
+ resetJoystick();
+
+ const base=rewards[defeated]||0;
+ const bonus=mainDefeated?25:0;
+ const roundGain=base+bonus;
+
+ partyPlayers.forEach(p=>{
+  p.coins+=roundGain;
+  p.downed=false;
+  p.hasMedkit=false;
+ });
+
+ const allDowned=!won;
+ campaignEndedAllDowned=allDowned;
+
+ const payload={
+  type:"round_over",
+  won,
+  allDowned,
+  round:partyRound,
+  defeated,
+  total,
+  base,
+  bonus,
+  roundGain,
+  players:partyPlayers
+ };
+
+ renderPartyRoundResult(payload);
+ broadcastToClients(payload);
+}
+
+function renderPartyRoundResult(data){
+ keys={};
+ resetJoystick();
+ updateMedkitUI();
+ document.getElementById("gameArea").classList.add("hidden");
+ document.getElementById("partyNextRoundPanel").classList.add("hidden");
+ document.getElementById("result").classList.remove("hidden");
+ document.getElementById("soloResultButtons").classList.add("hidden");
+ document.getElementById("partyResultButtons").classList.remove("hidden");
+
+ const me=data.players.find(p=>p.id===myPeerId);
+ const myTotalCoins=me?me.coins:0;
+
+ if(data.allDowned){
+  document.getElementById("resultTitle").textContent="¡CAMPAÑA TERMINADA!";
+  document.getElementById("resultText").textContent=
+   "Todos los jugadores cayeron en la ronda "+data.round+". Deben empezar una nueva campaña.";
+  document.getElementById("earned").innerHTML=
+   "Monedas ganadas en esta ronda: <b>+"+data.roundGain+"</b><br>"+
+   "La campaña se reiniciará desde 0 monedas.";
+  const contBtn=document.getElementById("partyContinueBtn");
+  contBtn.textContent=isHost?"Reiniciar campaña":"Esperando al anfitrión...";
+  contBtn.disabled=!isHost;
+ }else{
+  document.getElementById("resultTitle").textContent="¡RONDA "+data.round+" SUPERADA!";
+  document.getElementById("resultText").textContent=
+   "Derrotaste "+data.defeated+" de "+data.total+" arqueros.";
+  document.getElementById("earned").innerHTML=
+   "Recompensa por derrotas: <b>+"+data.base+"</b> monedas"+
+   (data.bonus?"<br>Bonificación principal: <b>+25</b> monedas":"")+
+   "<br>Total de la ronda: <b>+"+data.roundGain+"</b> monedas"+
+   "<br><br>Tu saldo acumulado en la Party: <b>"+myTotalCoins+"</b> monedas";
+  const contBtn=document.getElementById("partyContinueBtn");
+  contBtn.textContent="Configurar siguiente ronda";
+  contBtn.disabled=!isHost;
+ }
+}
+
+function goToPartyNextRoundSetup(){
+ if(!isHost)return;
+ if(campaignEndedAllDowned){
+  campaignEndedAllDowned=false;
+  partyRound=1;
+  partyPlayers.forEach(p=>{
+   p.coins=0;
+   p.hasMedkit=false;
+   p.downed=false;
+   p.invuln=0;
+  });
+  renderLobbyLists();
+  document.getElementById("result").classList.add("hidden");
+  document.getElementById("partyMenu").classList.remove("hidden");
+  document.getElementById("partyChoices").classList.add("hidden");
+  document.getElementById("createPartyPanel").classList.remove("hidden");
+  broadcastToClients({type:"campaign_reset",players:partyPlayers});
+  return;
+ }
+
+ partyRound+=1;
+ showPartyNextRoundPanel(true);
+ broadcastToClients({
+  type:"open_next_round_setup",
+  nextRound:partyRound,
+  players:partyPlayers
+ });
+}
+
+function showPartyNextRoundPanel(hostCanEdit){
+ document.getElementById("result").classList.add("hidden");
+ document.getElementById("partyNextRoundPanel").classList.remove("hidden");
+ document.getElementById("nextRoundNumber").textContent=partyRound;
+ document.getElementById("nextRoundArchers").value=String(partyArchersCount);
+
+ document.getElementById("roundSummaryPlayers").innerHTML=partyPlayers.map(p=>(
+  `<div class="player-chip" style="border-left-color:${p.color}">
+   <span><b>${p.name}</b></span>
+   <span>🪙 ${p.coins} monedas</span>
+  </div>`
+ )).join("");
+
+ if(hostCanEdit&&isHost){
+  document.getElementById("hostNextRoundControls").classList.remove("hidden");
+  document.getElementById("clientNextRoundWait").classList.add("hidden");
+ }else{
+  document.getElementById("hostNextRoundControls").classList.add("hidden");
+  document.getElementById("clientNextRoundWait").classList.remove("hidden");
+ }
+}
+
+function draw(){
+ ctx.clearRect(0,0,W,H);
+ ctx.fillStyle="#355840";
+ ctx.fillRect(0,0,W,H);
+ ctx.strokeStyle="rgba(255,255,255,.045)";
+ ctx.lineWidth=1;
+
+ for(let x=0;x<W;x+=50){
+  ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();
+ }
+ for(let y=0;y<H;y+=50){
+  ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();
+ }
+ for(let i=0;i<12;i++){
+  let x=60+(i*173)%780;
+  let y=70+(i*97)%490;
+  ctx.fillStyle="#294532";
+  ctx.beginPath();ctx.arc(x,y,10,0,Math.PI*2);ctx.fill();
+ }
+
+ (ropes||[]).forEach(r=>{
+  ctx.strokeStyle="#f4d28a";
+  ctx.lineWidth=5;
+  ctx.beginPath();
+  ctx.moveTo(r.x-r.vx*.055,r.y-r.vy*.055);
+  ctx.lineTo(r.x,r.y);
+  ctx.stroke();
+  ctx.fillStyle="#fff2c7";
+  ctx.beginPath();ctx.arc(r.x,r.y,5,0,Math.PI*2);ctx.fill();
+ });
+
+ (archers||[]).forEach(a=>{
+  if(!a.alive)return;
+  ctx.fillStyle=a.main?"#ffb52e":"#55b9f4";
+  ctx.beginPath();ctx.arc(a.x,a.y,a.r,0,Math.PI*2);ctx.fill();
+  ctx.strokeStyle="#142536";
+  ctx.lineWidth=3;
+  ctx.stroke();
+  ctx.fillStyle="#102030";
+  ctx.font="bold 12px Arial";
+  ctx.textAlign="center";
+  ctx.fillText(a.main?"★":"A",a.x,a.y+4);
+
+  if(a.main){
+   ctx.fillStyle="#ffe4a0";
+   ctx.font="bold 13px Arial";
+   ctx.fillText("PRINCIPAL",a.x,a.y-23);
+  }
+  if(a.shooting){
+   ctx.strokeStyle="#fff2c7";
+   ctx.lineWidth=3;
+   ctx.beginPath();ctx.arc(a.x,a.y,21,0,Math.PI*2);ctx.stroke();
+  }
+ });
+
+ if(isPartyMode){
+  partyPlayers.forEach(p=>{
+   ctx.save();
+   if(p.downed){
+    ctx.globalAlpha=0.55;
+    ctx.fillStyle="#64748b";
+    ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle="#f87171";
+    ctx.lineWidth=3;
+    ctx.stroke();
+    ctx.fillStyle="#fecaca";
+    ctx.font="bold 11px Arial";
+    ctx.textAlign="center";
+    ctx.fillText("CAÍDO",p.x,p.y+4);
+    ctx.fillText(p.name,p.x,p.y-22);
+   }else{
+    if(p.invuln>0){
+     ctx.globalAlpha=0.65;
+    }
+    ctx.fillStyle=p.color;
+    ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle=p.id===myPeerId?"#fff275":"white";
+    ctx.lineWidth=p.id===myPeerId?4:3;
+    ctx.stroke();
+    ctx.fillStyle="white";
+    ctx.font="bold 12px Arial";
+    ctx.textAlign="center";
+    ctx.fillText(p.id===myPeerId?"TÚ":p.name,p.x,p.y+4);
+    if(p.hasMedkit){
+     ctx.fillStyle="#4ade80";
+     ctx.font="bold 11px Arial";
+     ctx.fillText("🩹",p.x,p.y-22);
+    }
+   }
+   ctx.restore();
+  });
+ }else if(player){
+  ctx.fillStyle="#e84c4c";
+  ctx.beginPath();ctx.arc(player.x,player.y,player.r,0,Math.PI*2);ctx.fill();
+  ctx.strokeStyle="white";
+  ctx.lineWidth=3;
+  ctx.stroke();
+  ctx.fillStyle="white";
+  ctx.font="bold 13px Arial";
+  ctx.textAlign="center";
+  ctx.fillText("TÚ",player.x,player.y+5);
+ }
+}
+
+function finishGame(won){
+ if(!running)return;
+ running=false;
+ keys={};
+ resetJoystick();
+
+ let base=rewards[defeated]||0;
+ let bonus=mainDefeated?25:0;
+ let earned=base+bonus;
+ coins+=earned;
+ localStorage.setItem("hunterCoins",coins);
+
+ document.getElementById("coins").textContent=coins;
+ document.getElementById("gameArea").classList.add("hidden");
+ document.getElementById("result").classList.remove("hidden");
+ document.getElementById("soloResultButtons").classList.remove("hidden");
+ document.getElementById("partyResultButtons").classList.add("hidden");
+ document.getElementById("resultTitle").textContent=won?"¡VICTORIA!":"¡TE ATRAPARON!";
+ document.getElementById("resultText").textContent="Derrotaste "+defeated+" de "+total+" arqueros.";
+ document.getElementById("earned").innerHTML=
+  "Recompensa por derrotas: <b>"+base+"</b> monedas"+
+  (bonus?"<br>Bonificación principal: <b>+25</b> monedas":"")+
+  "<br><br>Total ganado: <b>"+earned+"</b> monedas"+
+  "<br>Monedero: <b>"+coins+"</b> monedas";
+}
+
+function backToMenu(){
+ running=false;
+ keys={};
+ resetJoystick();
+ if(isPartyMode){
+  leavePartySession();
+  return;
+ }
+ document.getElementById("gameArea").classList.add("hidden");
+ document.getElementById("result").classList.add("hidden");
+ document.getElementById("partyMenu").classList.add("hidden");
+ document.getElementById("menu").classList.remove("hidden");
+}
+
+// Teclado para PC
+document.addEventListener("keydown",e=>{
+ let k=e.key.toLowerCase();
+ if(["arrowup","arrowdown","arrowleft","arrowright"," "].includes(k))e.preventDefault();
+ if(k==="w"||k==="arrowup")keys.up=true;
+ if(k==="s"||k==="arrowdown")keys.down=true;
+ if(k==="a"||k==="arrowleft")keys.left=true;
+ if(k==="d"||k==="arrowright")keys.right=true;
+ if(k==="e"||e.code==="Space"){
+  if(!e.repeat&&isPartyMode&&running){
+   triggerMedkitAction();
+  }
+ }
+});
+document.addEventListener("keyup",e=>{
+ let k=e.key.toLowerCase();
+ if(k==="w"||k==="arrowup")keys.up=false;
+ if(k==="s"||k==="arrowdown")keys.down=false;
+ if(k==="a"||k==="arrowleft")keys.left=false;
+ if(k==="d"||k==="arrowright")keys.right=false;
+});
+
+// JOYSTICK VIRTUAL
+const joystick=document.getElementById("joystick");
+const stick=document.getElementById("stick");
+const radius=34;
+
+function moveJoystick(e){
+ const rect=joystick.getBoundingClientRect();
+ const cx=rect.left+rect.width/2;
+ const cy=rect.top+rect.height/2;
+ let x=e.clientX-cx;
+ let y=e.clientY-cy;
+ let len=Math.hypot(x,y);
+ if(len>radius){x=x/len*radius;y=y/len*radius}
+ joyX=x/radius;
+ joyY=y/radius;
+ stick.style.transform=`translate(${x}px,${y}px)`;
+}
+function resetJoystick(){
+ joyX=0;joyY=0;joyPointer=null;
+ stick.style.transform="translate(0px,0px)";
+}
+joystick.addEventListener("pointerdown",e=>{
+ e.preventDefault();
+ if(joyPointer!==null)return;
+ joyPointer=e.pointerId;
+ joystick.setPointerCapture(e.pointerId);
+ moveJoystick(e);
+});
+joystick.addEventListener("pointermove",e=>{
+ if(e.pointerId!==joyPointer)return;
+ e.preventDefault();
+ moveJoystick(e);
+});
+function releaseJoystick(e){
+ if(e.pointerId!==joyPointer)return;
+ resetJoystick();
+}
+joystick.addEventListener("pointerup",releaseJoystick);
+joystick.addEventListener("pointercancel",releaseJoystick);
+joystick.addEventListener("lostpointercapture",releaseJoystick);
+
+readRoomFromUrl();
+</script>
+</body>
+</html>
