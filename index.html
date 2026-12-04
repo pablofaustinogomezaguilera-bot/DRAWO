@@ -13,7 +13,7 @@ h1{margin:5px;color:#f4bd55}
 button,select{padding:11px 17px;border:0;border-radius:9px;background:#e5a83f;color:#1b1b1b;font-weight:bold;font-size:15px;cursor:pointer}
 button:disabled{opacity:.45;cursor:not-allowed}
 .panel{background:#263447;padding:15px;margin:12px auto;border-radius:12px;max-width:650px}
-.stats{display:flex;justify-content:center;gap:18px;flex-wrap:wrap;font-weight:bold;padding:10px}
+.stats{display:flex;justify-content:center;gap:16px;flex-wrap:wrap;font-weight:bold;padding:10px}
 #message{font-size:18px;min-height:28px;color:#ffdb80}
 .small{font-size:13px;color:#c4d0dc}
 .hidden{display:none!important}
@@ -27,14 +27,20 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .notice{font-size:13px;color:#c4d0dc;line-height:1.5}
 .game-wrap{position:relative;width:100%;max-width:900px;margin:auto;overflow:hidden;border:3px solid #607b63;border-radius:8px;touch-action:none}
 #game{display:block;width:100%;height:auto;background:#304d3c;touch-action:none}
-#joystick{position:absolute;width:116px;height:116px;left:18px;bottom:18px;border-radius:50%;background:rgba(20,30,40,.48);border:3px solid rgba(255,255,255,.45);display:flex;align-items:center;justify-content:center;touch-action:none;user-select:none}
+#joystick{position:absolute;width:116px;height:116px;border-radius:50%;background:rgba(20,30,40,.48);border:3px solid rgba(255,255,255,.45);display:flex;align-items:center;justify-content:center;touch-action:none;user-select:none;z-index:4}
+#joystick.pos-bl{left:18px;bottom:18px}
+#joystick.pos-br{right:18px;bottom:18px}
+#joystick.pos-tl{left:18px;top:18px}
+#joystick.pos-tr{right:18px;top:18px}
 #stick{width:48px;height:48px;border-radius:50%;background:rgba(235,183,85,.95);border:3px solid white;box-shadow:0 2px 8px #111;transform:translate(0px,0px);pointer-events:none}
-#medkitBtn{position:absolute;right:18px;bottom:22px;padding:13px 16px;border-radius:12px;background:#38b26d;color:white;border:2px solid rgba(255,255,255,.85);box-shadow:0 4px 12px rgba(0,0,0,.45);font-size:14px;z-index:5;touch-action:manipulation}
+#medkitBtn{position:absolute;right:18px;top:18px;padding:11px 14px;border-radius:12px;background:#38b26d;color:white;border:2px solid rgba(255,255,255,.85);box-shadow:0 4px 12px rgba(0,0,0,.45);font-size:13px;z-index:5;touch-action:manipulation}
 #medkitBtn.ready-use{background:#f59e0b;color:#151b25;animation:pulse 1s infinite}
 @keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
 @media(pointer:fine){#joystick{opacity:.35}}
 .player-list{display:flex;flex-direction:column;gap:8px;margin:12px auto;max-width:420px;text-align:left}
 .player-chip{background:#192433;padding:10px 12px;border-radius:8px;display:flex;justify-content:space-between;align-items:center;border-left:5px solid #e5a83f}
+.toolbar-row{display:flex;justify-content:center;align-items:center;gap:10px;flex-wrap:wrap;margin:8px auto}
+.toolbar-row select{padding:8px 12px;font-size:13px}
 </style>
 </head>
 <body>
@@ -59,16 +65,16 @@ button:disabled{opacity:.45;cursor:not-allowed}
 <option value="9">9 arqueros</option>
 <option value="10">10 arqueros</option>
 </select>
-<p><button onclick="startGame()">¡JUGAR!</button></p>
+<p><button type="button" onclick="startGame()">¡JUGAR!</button></p>
 <div class="small">Uno de los arqueros será elegido aleatoriamente como principal.</div>
-<p><button onclick="openPartyMenu()">PARTY</button></p>
+<p><button type="button" onclick="openPartyMenu()">PARTY</button></p>
 </div>
 
 <div id="partyMenu" class="panel hidden">
 <h2>PARTY</h2>
 <div id="partyChoices" class="party-actions">
-<button onclick="showCreateParty()">CREAR</button>
-<button onclick="showJoinParty()">JOIN</button>
+<button type="button" onclick="showCreateParty()">CREAR</button>
+<button type="button" onclick="showJoinParty()">JOIN</button>
 </div>
 
 <div id="createPartyPanel" class="hidden">
@@ -96,7 +102,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 <option value="10">10 arqueros</option>
 </select>
 </div>
-<button onclick="createParty()">CREAR PARTY</button>
+<button type="button" onclick="createParty()">CREAR PARTY</button>
 </div>
 
 <div id="createdPartyPanel" class="hidden">
@@ -104,10 +110,10 @@ button:disabled{opacity:.45;cursor:not-allowed}
 <div class="room-code" id="createdRoomCode"></div>
 <p class="small">Código de invitación</p>
 <input id="roomLink" readonly aria-label="Enlace de invitación">
-<p><button onclick="copyRoomLink()">COPIAR ENLACE</button></p>
+<p><button type="button" onclick="copyRoomLink()">COPIAR ENLACE</button></p>
 <p class="notice" id="createdRoomInfo"></p>
 <div id="lobbyPlayersList" class="player-list"></div>
-<p><button id="startPartyBtn" onclick="hostStartPartyRound()" disabled>INICIAR RONDA 1</button></p>
+<p><button type="button" id="startPartyBtn" onclick="hostStartPartyRound()" disabled>INICIAR RONDA 1</button></p>
 </div>
 
 <div id="joinPartyPanel" class="hidden">
@@ -116,7 +122,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 <label for="joinCode">Código de sala</label>
 <input id="joinCode" maxlength="6" placeholder="Ej.: A7B3C9" autocomplete="off">
 </div>
-<button id="joinPartyBtn" onclick="joinParty()">JOIN</button>
+<button type="button" id="joinPartyBtn" onclick="joinParty()">JOIN</button>
 <p class="notice" id="joinMessage"></p>
 <div id="clientLobbyBox" class="hidden">
 <p class="notice">Conectado a la sala. Esperando a que el anfitrión inicie la partida...</p>
@@ -124,7 +130,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 </div>
 </div>
 
-<p><button class="small" onclick="closePartyMenu()">VOLVER</button></p>
+<p><button type="button" class="small" onclick="closePartyMenu()">VOLVER</button></p>
 </div>
 
 <div id="partyNextRoundPanel" class="panel hidden">
@@ -147,10 +153,10 @@ button:disabled{opacity:.45;cursor:not-allowed}
 <option value="10">10 arqueros</option>
 </select>
 </div>
-<button onclick="hostStartPartyRound()">INICIAR SIGUIENTE RONDA</button>
+<button type="button" onclick="hostStartPartyRound()">INICIAR SIGUIENTE RONDA</button>
 </div>
 <p class="notice hidden" id="clientNextRoundWait">Esperando a que el anfitrión configure la siguiente ronda...</p>
-<p><button class="small" onclick="leavePartySession()">SALIR DE LA PARTY</button></p>
+<p><button type="button" class="small" onclick="leavePartySession()">SALIR DE LA PARTY</button></p>
 </div>
 
 <div id="gameArea" class="hidden">
@@ -163,12 +169,21 @@ button:disabled{opacity:.45;cursor:not-allowed}
 </div>
 <div class="game-wrap">
 <canvas id="game" width="900" height="600"></canvas>
-<div id="joystick"><div id="stick"></div></div>
-<button id="medkitBtn" class="hidden" onclick="triggerMedkitAction()">🩹 BOTIQUÍN (30🪙)</button>
+<div id="joystick" class="pos-bl"><div id="stick"></div></div>
+<button type="button" id="medkitBtn" class="hidden" onclick="triggerMedkitAction()">🩹 BOTIQUÍN (30🪙)</button>
+</div>
+<div class="toolbar-row">
+<label for="joyPosSelect" class="small">📍 Posición joystick:</label>
+<select id="joyPosSelect" onchange="setJoystickPosition(this.value)">
+<option value="pos-bl">Abajo izquierda</option>
+<option value="pos-br">Abajo derecha</option>
+<option value="pos-tl">Arriba izquierda</option>
+<option value="pos-tr">Arriba derecha</option>
+</select>
 </div>
 <div id="message">¡Atrapa a los arqueros!</div>
 <p class="small" id="controlsHint">Usa el joystick o WASD / Flechas para moverte.</p>
-<button onclick="backToMenu()">Volver al menú</button>
+<button type="button" onclick="backToMenu()">Volver al menú</button>
 </div>
 
 <div id="result" class="panel hidden">
@@ -176,33 +191,36 @@ button:disabled{opacity:.45;cursor:not-allowed}
 <p id="resultText"></p>
 <p id="earned"></p>
 <div id="soloResultButtons">
-<button onclick="backToMenu()">Continuar</button>
-<button onclick="startGame()">Volver a jugar</button>
+<button type="button" onclick="backToMenu()">Continuar</button>
+<button type="button" onclick="startGame()">Volver a jugar</button>
 </div>
 <div id="partyResultButtons" class="hidden">
-<button id="partyContinueBtn" onclick="goToPartyNextRoundSetup()">Siguiente ronda</button>
-<button onclick="leavePartySession()">Salir de la Party</button>
+<button type="button" id="partyContinueBtn" onclick="goToPartyNextRoundSetup()">Siguiente ronda</button>
+<button type="button" onclick="leavePartySession()">Salir de la Party</button>
 </div>
 </div>
 
 <script>
 const canvas=document.getElementById("game");
-const ctx=canvas.getContext("2d");
+const ctx=canvas.getContext("2d",{alpha:false});
 const W=900,H=600;
 const MEDKIT_COST=30;
 const PEER_PREFIX="cazador-party-v1-";
 const PLAYER_COLORS=["#e84c4c","#4ea8de","#a855f7","#f97316"];
-const NET_SEND_INTERVAL=0.045; // ~22 Hz para evitar saturar WebRTC
+const NET_SEND_INTERVAL=0.065; // ~15 Hz estable
 
-let player,archers,ropes;
-let running=false,defeated=0,total=5;
-let mainDefeated=false,lastTime=0;
+let player=null;
+let archers=[];
+let ropes=[];
+let running=false;
+let defeated=0;
+let total=5;
+let mainDefeated=false;
+let lastTime=0;
 let coins=Number(localStorage.getItem("hunterCoins")||0);
-let keys={};
+let keys={up:false,down:false,left:false,right:false};
 let joyX=0,joyY=0;
 let joyPointer=null;
-
-// Fondo cacheado para no redibujar rejilla y árboles en cada frame
 let bgCanvas=null;
 
 // Estado multijugador / campaña
@@ -229,6 +247,25 @@ function distance(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
 function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
 function lerp(a,b,t){return a+(b-a)*t}
 
+// Posición configurable del joystick en celular/pantalla
+function setJoystickPosition(posClass){
+ const valid=["pos-bl","pos-br","pos-tl","pos-tr"];
+ const chosen=valid.includes(posClass)?posClass:"pos-bl";
+ const joyEl=document.getElementById("joystick");
+ valid.forEach(c=>joyEl.classList.remove(c));
+ joyEl.classList.add(chosen);
+ const sel=document.getElementById("joyPosSelect");
+ if(sel)sel.value=chosen;
+ try{localStorage.setItem("hunterJoyPos",chosen)}catch(e){}
+}
+(function initJoyPos(){
+ try{
+  const saved=localStorage.getItem("hunterJoyPos");
+  if(saved)setJoystickPosition(saved);
+ }catch(e){}
+})();
+
+// Fondo cacheado para aliviar el canvas
 function buildBackgroundCache(){
  if(bgCanvas)return;
  bgCanvas=document.createElement("canvas");
@@ -246,10 +283,10 @@ function buildBackgroundCache(){
  for(let y=0;y<H;y+=50){
   bctx.beginPath();bctx.moveTo(0,y);bctx.lineTo(W,y);bctx.stroke();
  }
+ bctx.fillStyle="#294532";
  for(let i=0;i<12;i++){
   let x=60+(i*173)%780;
   let y=70+(i*97)%490;
-  bctx.fillStyle="#294532";
   bctx.beginPath();bctx.arc(x,y,10,0,Math.PI*2);bctx.fill();
  }
 }
@@ -264,7 +301,8 @@ function findNearestDowned(me){
  if(!me||me.downed)return null;
  let best=null;
  let bestDist=65;
- for(const p of partyPlayers){
+ for(let i=0;i<partyPlayers.length;i++){
+  const p=partyPlayers[i];
   if(p.id===me.id||!p.downed)continue;
   const d=distance(me,p);
   if(d<=bestDist&&(!best||d<best.dist)){
@@ -437,9 +475,10 @@ function renderLobbyLists(){
 }
 
 function broadcastToClients(payload){
- for(const conn of clientConns){
+ for(let i=0;i<clientConns.length;i++){
+  const conn=clientConns[i];
   if(conn&&conn.open){
-   conn.send(payload);
+   try{conn.send(payload)}catch(e){}
   }
  }
 }
@@ -457,7 +496,7 @@ function createParty(){
 
  const url=new URL(window.location.href);
  url.searchParams.set("room",currentRoomCode);
- history.replaceState({},"",url.toString());
+ try{history.replaceState({},"",url.toString())}catch(e){}
 
  document.getElementById("createdRoomCode").textContent=currentRoomCode;
  document.getElementById("roomLink").value=url.toString();
@@ -618,9 +657,7 @@ function applyClientSnapshot(data){
 
  ropes=data.r.map(item=>({
   x:item.x,
-  y:item.y,
-  vx:0,
-  vy:0
+  y:item.y
  }));
 
  syncPartyHudIfChanged();
@@ -643,14 +680,14 @@ function joinParty(){
 
  const url=new URL(window.location.href);
  url.searchParams.set("room",code);
- history.replaceState({},"",url.toString());
+ try{history.replaceState({},"",url.toString())}catch(e){}
 
  msg.textContent="Conectando a la sala "+code+"...";
  peer=new Peer();
 
  peer.on("open",id=>{
   myPeerId=id;
-  hostConn=peer.connect(PEER_PREFIX+code,{reliable:true});
+  hostConn=peer.connect(PEER_PREFIX+code);
 
   hostConn.on("open",()=>{
    msg.textContent="Conectado con el anfitrión. Esperando inicio...";
@@ -820,7 +857,7 @@ function hostStartPartyRound(){
  netSendTimer=0;
  lastHudSignature="";
  ropes=[];
- keys={};
+ keys={up:false,down:false,left:false,right:false};
  resetJoystick();
  archers=spawnArchers(total);
 
@@ -861,16 +898,20 @@ function startGame(){
   if(isHost)hostStartPartyRound();
   return;
  }
+ destroyPeer();
+ isPartyMode=false;
+ isHost=false;
+ document.getElementById("modeBadge").textContent="Modo individual";
  document.getElementById("roundStatWrap").classList.add("hidden");
  document.getElementById("medkitStatusWrap").classList.add("hidden");
  document.getElementById("medkitBtn").classList.add("hidden");
  document.getElementById("controlsHint").textContent="Usa el joystick o WASD / Flechas para moverte.";
 
- total=Number(document.getElementById("amount").value);
+ total=Number(document.getElementById("amount").value)||5;
  defeated=0;
  mainDefeated=false;
  ropes=[];
- keys={};
+ keys={up:false,down:false,left:false,right:false};
  resetJoystick();
 
  player={x:450,y:300,r:17,speed:230};
@@ -898,6 +939,7 @@ function updateStats(){
 function loop(now){
  if(!running)return;
  let dt=Math.min((now-lastTime)/1000,.035);
+ if(dt<=0)dt=0.016;
  lastTime=now;
  update(dt);
  if(running){
@@ -907,20 +949,24 @@ function loop(now){
 }
 
 function smoothVisuals(dt){
- const alpha=1-Math.exp(-18*dt);
- partyPlayers.forEach(p=>{
+ const alpha=1-Math.exp(-16*dt);
+ for(let i=0;i<partyPlayers.length;i++){
+  const p=partyPlayers[i];
   p.vx=lerp(p.vx!==undefined?p.vx:p.x,p.x,alpha);
   p.vy=lerp(p.vy!==undefined?p.vy:p.y,p.y,alpha);
- });
- (archers||[]).forEach(a=>{
+ }
+ for(let i=0;i<archers.length;i++){
+  const a=archers[i];
+  if(!a.alive)continue;
   a.vx=lerp(a.vx!==undefined?a.vx:a.x,a.x,alpha);
   a.vy=lerp(a.vy!==undefined?a.vy:a.y,a.y,alpha);
- });
+ }
 }
 
 function clientLoop(now){
  if(!running||isHost)return;
  let dt=Math.min((now-lastTime)/1000,.035);
+ if(dt<=0)dt=0.016;
  lastTime=now;
  sendClientInput(dt);
  smoothVisuals(dt);
@@ -945,12 +991,12 @@ function sendClientInput(dt){
  if(!hostConn||!hostConn.open)return;
  const v=getLocalMoveVector();
  lastSentInput.timer+=dt;
- const moved=Math.abs(v.dx-lastSentInput.dx)>0.02||Math.abs(v.dy-lastSentInput.dy)>0.02;
- if(moved||lastSentInput.timer>=0.06){
+ const moved=Math.abs(v.dx-lastSentInput.dx)>0.03||Math.abs(v.dy-lastSentInput.dy)>0.03;
+ if(moved||lastSentInput.timer>=0.08){
   lastSentInput.dx=v.dx;
   lastSentInput.dy=v.dy;
   lastSentInput.timer=0;
-  hostConn.send({type:"input",dx:v.dx,dy:v.dy});
+  try{hostConn.send({type:"input",dx:v.dx,dy:v.dy})}catch(e){}
  }
 }
 
@@ -968,19 +1014,19 @@ function broadcastPartySnapshot(){
    k:p.hasMedkit?1:0,
    o:p.downed?1:0,
    v:p.invuln>0?1:0,
-   x:Math.round(p.x*10)/10,
-   y:Math.round(p.y*10)/10
+   x:Math.round(p.x),
+   y:Math.round(p.y)
   })),
   a:archers.map(a=>({
-   x:Math.round(a.x*10)/10,
-   y:Math.round(a.y*10)/10,
+   x:Math.round(a.x),
+   y:Math.round(a.y),
    m:a.main?1:0,
    l:a.alive?1:0,
    s:a.shooting?1:0
   })),
   r:ropes.map(r=>({
-   x:Math.round(r.x*10)/10,
-   y:Math.round(r.y*10)/10
+   x:Math.round(r.x),
+   y:Math.round(r.y)
   }))
  });
 }
@@ -992,13 +1038,14 @@ function update(dt){
  }
 
  const v=getLocalMoveVector();
- player.x+=v.dx*230*dt;
- player.y+=v.dy*230*dt;
+ player.x+=v.dx*player.speed*dt;
+ player.y+=v.dy*player.speed*dt;
  player.x=clamp(player.x,player.r,W-player.r);
  player.y=clamp(player.y,player.r,H-player.r);
 
- archers.forEach(a=>{
-  if(!a.alive)return;
+ for(let i=0;i<archers.length;i++){
+  const a=archers[i];
+  if(!a.alive)continue;
   let d=distance(a,player);
   let angle=Math.atan2(a.y-player.y,a.x-player.x);
 
@@ -1052,7 +1099,7 @@ function update(dt){
     return;
    }
   }
- });
+ }
 
  if(!running)return;
 
@@ -1076,7 +1123,8 @@ function update(dt){
 function findNearestAlivePlayer(fromPos){
  let best=null;
  let bestDist=Infinity;
- for(const p of partyPlayers){
+ for(let i=0;i<partyPlayers.length;i++){
+  const p=partyPlayers[i];
   if(p.downed)continue;
   const d=distance(fromPos,p);
   if(d<bestDist){
@@ -1095,7 +1143,8 @@ function updatePartyHost(dt){
   hostMe.inputDy=v.dy;
  }
 
- for(const p of partyPlayers){
+ for(let i=0;i<partyPlayers.length;i++){
+  const p=partyPlayers[i];
   if(p.invuln>0)p.invuln=Math.max(0,p.invuln-dt);
   if(!p.downed){
    p.x+=p.inputDx*230*dt;
@@ -1105,7 +1154,8 @@ function updatePartyHost(dt){
   }
  }
 
- archers.forEach(a=>{
+ for(let i=0;i<archers.length;i++){
+  const a=archers[i];
   if(!a.alive)return;
   const target=findNearestAlivePlayer(a);
   if(!target)return;
@@ -1143,7 +1193,8 @@ function updatePartyHost(dt){
    }
   }
 
-  for(const p of partyPlayers){
+  for(let j=0;j<partyPlayers.length;j++){
+   const p=partyPlayers[j];
    if(p.downed)continue;
    if(distance(a,p)<a.r+p.r){
     a.alive=false;
@@ -1159,7 +1210,7 @@ function updatePartyHost(dt){
     break;
    }
   }
- });
+ }
 
  if(!running)return;
 
@@ -1170,7 +1221,8 @@ function updatePartyHost(dt){
   r.life-=dt;
 
   let hitSomeone=false;
-  for(const p of partyPlayers){
+  for(let j=0;j<partyPlayers.length;j++){
+   const p=partyPlayers[j];
    if(p.downed||p.invuln>0)continue;
    if(Math.hypot(r.x-p.x,r.y-p.y)<p.r+7){
     p.downed=true;
@@ -1196,8 +1248,14 @@ function updatePartyHost(dt){
   }
  }
 
- partyPlayers.forEach(p=>{p.vx=p.x;p.vy=p.y;});
- archers.forEach(a=>{a.vx=a.x;a.vy=a.y;});
+ for(let i=0;i<partyPlayers.length;i++){
+  partyPlayers[i].vx=partyPlayers[i].x;
+  partyPlayers[i].vy=partyPlayers[i].y;
+ }
+ for(let i=0;i<archers.length;i++){
+  archers[i].vx=archers[i].x;
+  archers[i].vy=archers[i].y;
+ }
 
  syncPartyHudIfChanged();
 
@@ -1211,7 +1269,7 @@ function updatePartyHost(dt){
 function finishPartyRound(won){
  if(!running)return;
  running=false;
- keys={};
+ keys={up:false,down:false,left:false,right:false};
  resetJoystick();
 
  const base=rewards[defeated]||0;
@@ -1245,7 +1303,7 @@ function finishPartyRound(won){
 }
 
 function renderPartyRoundResult(data){
- keys={};
+ keys={up:false,down:false,left:false,right:false};
  resetJoystick();
  updateMedkitUI();
  document.getElementById("gameArea").classList.add("hidden");
@@ -1343,43 +1401,47 @@ function draw(){
 
  ctx.textAlign="center";
 
- (ropes||[]).forEach(r=>{
+ if(ropes&&ropes.length){
   ctx.fillStyle="#fff2c7";
-  ctx.beginPath();ctx.arc(r.x,r.y,6,0,Math.PI*2);ctx.fill();
-  ctx.strokeStyle="#f4d28a";
-  ctx.lineWidth=2.5;
-  ctx.stroke();
- });
+  for(let i=0;i<ropes.length;i++){
+   const r=ropes[i];
+   ctx.beginPath();
+   ctx.arc(r.x,r.y,6,0,Math.PI*2);
+   ctx.fill();
+  }
+ }
 
- (archers||[]).forEach(a=>{
-  if(!a.alive)return;
-  const ax=a.vx!==undefined?a.vx:a.x;
-  const ay=a.vy!==undefined?a.vy:a.y;
-  ctx.fillStyle=a.main?"#ffb52e":"#55b9f4";
-  ctx.beginPath();ctx.arc(ax,ay,a.r,0,Math.PI*2);ctx.fill();
-  ctx.strokeStyle="#142536";
-  ctx.lineWidth=3;
-  ctx.stroke();
-  ctx.fillStyle="#102030";
+ if(archers&&archers.length){
   ctx.font="bold 12px Arial";
-  ctx.fillText(a.main?"★":"A",ax,ay+4);
+  for(let i=0;i<archers.length;i++){
+   const a=archers[i];
+   if(!a.alive)continue;
+   const ax=a.vx!==undefined?a.vx:a.x;
+   const ay=a.vy!==undefined?a.vy:a.y;
 
-  if(a.main){
-   ctx.fillStyle="#ffe4a0";
-   ctx.font="bold 13px Arial";
-   ctx.fillText("PRINCIPAL",ax,ay-23);
-  }
-  if(a.shooting){
-   ctx.strokeStyle="#fff2c7";
+   ctx.fillStyle=a.main?"#ffb52e":"#55b9f4";
+   ctx.beginPath();ctx.arc(ax,ay,a.r,0,Math.PI*2);ctx.fill();
+   ctx.strokeStyle="#142536";
    ctx.lineWidth=3;
-   ctx.beginPath();ctx.arc(ax,ay,21,0,Math.PI*2);ctx.stroke();
+   ctx.stroke();
+
+   ctx.fillStyle="#102030";
+   ctx.fillText(a.main?"★":"A",ax,ay+4);
+
+   if(a.main){
+    ctx.fillStyle="#ffe4a0";
+    ctx.fillText("PRINCIPAL",ax,ay-22);
+   }
   }
- });
+ }
 
  if(isPartyMode){
-  partyPlayers.forEach(p=>{
+  for(let i=0;i<partyPlayers.length;i++){
+   const p=partyPlayers[i];
    const px=p.vx!==undefined?p.vx:p.x;
    const py=p.vy!==undefined?p.vy:p.y;
+   const isMe=p.id===myPeerId;
+
    ctx.save();
    if(p.downed){
     ctx.globalAlpha=0.55;
@@ -1393,25 +1455,22 @@ function draw(){
     ctx.fillText("CAÍDO",px,py+4);
     ctx.fillText(p.name,px,py-22);
    }else{
-    if(p.invuln>0){
-     ctx.globalAlpha=0.65;
-    }
+    if(p.invuln>0)ctx.globalAlpha=0.65;
     ctx.fillStyle=p.color;
     ctx.beginPath();ctx.arc(px,py,p.r,0,Math.PI*2);ctx.fill();
-    ctx.strokeStyle=p.id===myPeerId?"#fff275":"white";
-    ctx.lineWidth=p.id===myPeerId?4:3;
+    ctx.strokeStyle=isMe?"#fff275":"white";
+    ctx.lineWidth=isMe?4:3;
     ctx.stroke();
     ctx.fillStyle="white";
     ctx.font="bold 12px Arial";
-    ctx.fillText(p.id===myPeerId?"TÚ":p.name,px,py+4);
+    ctx.fillText(isMe?"TÚ":p.name,px,py+4);
     if(p.hasMedkit){
      ctx.fillStyle="#4ade80";
-     ctx.font="bold 11px Arial";
      ctx.fillText("🩹",px,py-22);
     }
    }
    ctx.restore();
-  });
+  }
  }else if(player){
   ctx.fillStyle="#e84c4c";
   ctx.beginPath();ctx.arc(player.x,player.y,player.r,0,Math.PI*2);ctx.fill();
@@ -1427,7 +1486,7 @@ function draw(){
 function finishGame(won){
  if(!running)return;
  running=false;
- keys={};
+ keys={up:false,down:false,left:false,right:false};
  resetJoystick();
 
  let base=rewards[defeated]||0;
@@ -1452,7 +1511,7 @@ function finishGame(won){
 
 function backToMenu(){
  running=false;
- keys={};
+ keys={up:false,down:false,left:false,right:false};
  resetJoystick();
  if(isPartyMode){
   leavePartySession();
