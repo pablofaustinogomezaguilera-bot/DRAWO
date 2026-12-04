@@ -192,6 +192,7 @@ const W=900,H=600;
 const MEDKIT_COST=30;
 const PEER_PREFIX="cazador-party-v1-";
 const PLAYER_COLORS=["#e84c4c","#4ea8de","#a855f7","#f97316"];
+const NET_SEND_INTERVAL=0.045; // ~22 Hz para evitar saturar WebRTC
 
 let player,archers,ropes;
 let running=false,defeated=0,total=5;
@@ -200,6 +201,9 @@ let coins=Number(localStorage.getItem("hunterCoins")||0);
 let keys={};
 let joyX=0,joyY=0;
 let joyPointer=null;
+
+// Fondo cacheado para no redibujar rejilla y árboles en cada frame
+let bgCanvas=null;
 
 // Estado multijugador / campaña
 let isPartyMode=false;
@@ -213,6 +217,9 @@ let partyArchersCount=5;
 let partyRound=1;
 let partyPlayers=[];
 let campaignEndedAllDowned=false;
+let netSendTimer=0;
+let lastSentInput={dx:0,dy:0,timer:0};
+let lastHudSignature="";
 
 const rewards=[0,5,12,17,22,30,36,42,50,60,75];
 document.getElementById("coins").textContent=coins;
@@ -220,6 +227,33 @@ document.getElementById("coins").textContent=coins;
 function rand(a,b){return Math.random()*(b-a)+a}
 function distance(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
 function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
+function lerp(a,b,t){return a+(b-a)*t}
+
+function buildBackgroundCache(){
+ if(bgCanvas)return;
+ bgCanvas=document.createElement("canvas");
+ bgCanvas.width=W;
+ bgCanvas.height=H;
+ const bctx=bgCanvas.getContext("2d");
+ bctx.fillStyle="#355840";
+ bctx.fillRect(0,0,W,H);
+ bctx.strokeStyle="rgba(255,255,255,.045)";
+ bctx.lineWidth=1;
+
+ for(let x=0;x<W;x+=50){
+  bctx.beginPath();bctx.moveTo(x,0);bctx.lineTo(x,H);bctx.stroke();
+ }
+ for(let y=0;y<H;y+=50){
+  bctx.beginPath();bctx.moveTo(0,y);bctx.lineTo(W,y);bctx.stroke();
+ }
+ for(let i=0;i<12;i++){
+  let x=60+(i*173)%780;
+  let y=70+(i*97)%490;
+  bctx.fillStyle="#294532";
+  bctx.beginPath();bctx.arc(x,y,10,0,Math.PI*2);bctx.fill();
+ }
+}
+buildBackgroundCache();
 
 function getMe(){
  if(!isPartyMode)return player;
@@ -291,6 +325,7 @@ function triggerMedkitAction(){
  if(!isPartyMode||!running)return;
  if(isHost){
   handlePartyMedkitAction(myPeerId);
+  syncPartyHudIfChanged();
  }else if(hostConn&&hostConn.open){
   hostConn.send({type:"medkit_action"});
  }
@@ -314,6 +349,8 @@ function handlePartyMedkitAction(actorId){
  if(target&&target.downed){
   target.downed=false;
   target.invuln=2.2;
+  target.vx=target.x;
+  target.vy=target.y;
   actor.hasMedkit=false;
   broadcastEvent("¡"+actor.name+" revivió a "+target.name+" con un botiquín!");
  }
@@ -350,6 +387,7 @@ function closePartyMenu(){
  isPartyMode=false;
  isHost=false;
  partyPlayers=[];
+ lastHudSignature="";
  document.getElementById("modeBadge").textContent="Modo individual";
  document.getElementById("partyMenu").classList.add("hidden");
  document.getElementById("menu").classList.remove("hidden");
@@ -440,7 +478,9 @@ function createParty(){
   hasMedkit:false,
   downed:false,
   invuln:0,
-  x:450,y:300,r:17,
+  x:450,y:300,
+  vx:450,vy:300,
+  r:17,
   inputDx:0,inputDy:0
  }];
  renderLobbyLists();
@@ -464,6 +504,7 @@ function createParty(){
    }
    const num=partyPlayers.length+1;
    clientConns.push(conn);
+   const sx=450+(num-1)*24;
    partyPlayers.push({
     id:conn.peer,
     name:"J"+num,
@@ -472,8 +513,8 @@ function createParty(){
     hasMedkit:false,
     downed:false,
     invuln:0,
-    x:450+(num-1)*24,
-    y:300,
+    x:sx,y:300,
+    vx:sx,vy:300,
     r:17,
     inputDx:0,
     inputDy:0
@@ -534,6 +575,57 @@ async function copyRoomLink(){
 function validRoomCode(code){
  return /^[A-ZÑ][1-9][A-ZÑ][1-9][A-ZÑ][1-9]$/.test(code);
 }
+
+function applyClientSnapshot(data){
+ defeated=data.d;
+ total=data.t;
+
+ const prevById=new Map(partyPlayers.map(p=>[p.id,p]));
+ partyPlayers=data.p.map(item=>{
+  const prev=prevById.get(item.id);
+  const nx=item.x;
+  const ny=item.y;
+  return {
+   id:item.id,
+   name:item.n,
+   color:item.c,
+   coins:item.m,
+   hasMedkit:!!item.k,
+   downed:!!item.o,
+   invuln:item.v||0,
+   r:17,
+   x:nx,
+   y:ny,
+   vx:prev?prev.vx:nx,
+   vy:prev?prev.vy:ny
+  };
+ });
+
+ const prevArchers=archers||[];
+ archers=data.a.map((item,idx)=>{
+  const prev=prevArchers[idx];
+  return {
+   x:item.x,
+   y:item.y,
+   vx:prev?prev.vx:item.x,
+   vy:prev?prev.vy:item.y,
+   r:15,
+   main:!!item.m,
+   alive:!!item.l,
+   shooting:!!item.s
+  };
+ });
+
+ ropes=data.r.map(item=>({
+  x:item.x,
+  y:item.y,
+  vx:0,
+  vy:0
+ }));
+
+ syncPartyHudIfChanged();
+}
+
 function joinParty(){
  const input=document.getElementById("joinCode");
  const code=input.value.trim().toUpperCase().replace(/\s/g,"");
@@ -558,7 +650,7 @@ function joinParty(){
 
  peer.on("open",id=>{
   myPeerId=id;
-  hostConn=peer.connect(PEER_PREFIX+code);
+  hostConn=peer.connect(PEER_PREFIX+code,{reliable:true});
 
   hostConn.on("open",()=>{
    msg.textContent="Conectado con el anfitrión. Esperando inicio...";
@@ -574,17 +666,20 @@ function joinParty(){
     if(data.maxPlayers)partyMaxPlayers=data.maxPlayers;
     if(data.archersCount)partyArchersCount=data.archersCount;
     if(data.round)partyRound=data.round;
-    partyPlayers=data.players.map((pl,i)=>({
-     ...pl,
-     hasMedkit:false,
-     downed:false,
-     invuln:0,
-     x:450+i*24,
-     y:300,
-     r:17,
-     inputDx:0,
-     inputDy:0
-    }));
+    partyPlayers=data.players.map((pl,i)=>{
+     const sx=450+i*24;
+     return {
+      ...pl,
+      hasMedkit:false,
+      downed:false,
+      invuln:0,
+      x:sx,y:300,
+      vx:sx,vy:300,
+      r:17,
+      inputDx:0,
+      inputDy:0
+     };
+    });
     document.getElementById("clientLobbyBox").classList.remove("hidden");
     renderLobbyLists();
    }else if(data.type==="round_start"){
@@ -592,22 +687,19 @@ function joinParty(){
     total=data.totalArchers;
     defeated=0;
     mainDefeated=false;
-    partyPlayers=data.players;
-    archers=data.archers;
+    lastHudSignature="";
+    lastSentInput={dx:0,dy:0,timer:0};
+    partyPlayers=data.players.map(p=>({...p,vx:p.x,vy:p.y}));
+    archers=data.archers.map(a=>({...a,vx:a.x,vy:a.y}));
     ropes=data.ropes||[];
     showPartyGameScreen();
+    syncPartyHudIfChanged();
     document.getElementById("message").textContent=data.message||"¡Ronda "+partyRound+"! ¡Atrapa al arquero principal!";
     running=true;
     lastTime=performance.now();
     requestAnimationFrame(clientLoop);
-   }else if(data.type==="state"){
-    defeated=data.defeated;
-    total=data.total;
-    partyPlayers=data.players;
-    archers=data.archers;
-    ropes=data.ropes;
-    updatePartyHudStats();
-    updateMedkitUI();
+   }else if(data.type==="s"){
+    applyClientSnapshot(data);
    }else if(data.type==="event_msg"){
     document.getElementById("message").textContent=data.text;
    }else if(data.type==="round_over"){
@@ -668,7 +760,9 @@ function spawnArchers(count){
   }while(Math.hypot(x-450,y-300)<180);
 
   list.push({
-   x,y,r:15,
+   x,y,
+   vx:x,vy:y,
+   r:15,
    speed:rand(75,105),
    cooldown:rand(1,3),
    direction:rand(0,Math.PI*2),
@@ -690,17 +784,25 @@ function showPartyGameScreen(){
  document.getElementById("gameArea").classList.remove("hidden");
  document.getElementById("roundStatWrap").classList.remove("hidden");
  document.getElementById("controlsHint").textContent="Mover: Joystick o WASD / Flechas | Botiquín (comprar/revivir): E o Espacio";
- updatePartyHudStats();
- updateMedkitUI();
 }
 
-function updatePartyHudStats(){
+function syncPartyHudIfChanged(){
  const me=getMe();
- document.getElementById("coins").textContent=me?me.coins:0;
+ const myCoins=me?me.coins:0;
+ const myMedkit=me&&me.hasMedkit?1:0;
+ const myDowned=me&&me.downed?1:0;
+ const nearDowned=findNearestDowned(me);
+ const nearId=nearDowned?nearDowned.id:"";
+ const sig=`${myCoins}|${myMedkit}|${myDowned}|${nearId}|${defeated}|${total}|${partyRound}|${running?1:0}`;
+ if(sig===lastHudSignature)return;
+ lastHudSignature=sig;
+
+ document.getElementById("coins").textContent=myCoins;
  document.getElementById("roundStat").textContent=partyRound;
  document.getElementById("caught").textContent=defeated;
  document.getElementById("total").textContent=total;
  document.getElementById("remaining").textContent=total-defeated;
+ updateMedkitUI();
 }
 
 function hostStartPartyRound(){
@@ -715,14 +817,17 @@ function hostStartPartyRound(){
  total=partyArchersCount;
  defeated=0;
  mainDefeated=false;
+ netSendTimer=0;
+ lastHudSignature="";
  ropes=[];
  keys={};
  resetJoystick();
  archers=spawnArchers(total);
 
  partyPlayers.forEach((p,idx)=>{
-  p.x=420+idx*35;
-  p.y=300;
+  const sx=420+idx*35;
+  p.x=sx;p.y=300;
+  p.vx=sx;p.vy=300;
   p.r=17;
   p.downed=false;
   p.invuln=1.2;
@@ -734,6 +839,7 @@ function hostStartPartyRound(){
  const startMsg="¡Ronda "+partyRound+"! ¡Atrapa al arquero principal!";
  document.getElementById("message").textContent=startMsg;
  showPartyGameScreen();
+ syncPartyHudIfChanged();
  running=true;
  lastTime=performance.now();
 
@@ -800,10 +906,24 @@ function loop(now){
  }
 }
 
+function smoothVisuals(dt){
+ const alpha=1-Math.exp(-18*dt);
+ partyPlayers.forEach(p=>{
+  p.vx=lerp(p.vx!==undefined?p.vx:p.x,p.x,alpha);
+  p.vy=lerp(p.vy!==undefined?p.vy:p.y,p.y,alpha);
+ });
+ (archers||[]).forEach(a=>{
+  a.vx=lerp(a.vx!==undefined?a.vx:a.x,a.x,alpha);
+  a.vy=lerp(a.vy!==undefined?a.vy:a.y,a.y,alpha);
+ });
+}
+
 function clientLoop(now){
  if(!running||isHost)return;
+ let dt=Math.min((now-lastTime)/1000,.035);
  lastTime=now;
- sendClientInput();
+ sendClientInput(dt);
+ smoothVisuals(dt);
  draw();
  requestAnimationFrame(clientLoop);
 }
@@ -818,13 +938,51 @@ function getLocalMoveVector(){
  let len=Math.hypot(dx,dy);
  if(len>1){dx/=len;dy/=len}
  if(len<=0.05)return {dx:0,dy:0};
- return {dx,dy};
+ return {dx:Math.round(dx*100)/100,dy:Math.round(dy*100)/100};
 }
 
-function sendClientInput(){
+function sendClientInput(dt){
  if(!hostConn||!hostConn.open)return;
  const v=getLocalMoveVector();
- hostConn.send({type:"input",dx:v.dx,dy:v.dy});
+ lastSentInput.timer+=dt;
+ const moved=Math.abs(v.dx-lastSentInput.dx)>0.02||Math.abs(v.dy-lastSentInput.dy)>0.02;
+ if(moved||lastSentInput.timer>=0.06){
+  lastSentInput.dx=v.dx;
+  lastSentInput.dy=v.dy;
+  lastSentInput.timer=0;
+  hostConn.send({type:"input",dx:v.dx,dy:v.dy});
+ }
+}
+
+function broadcastPartySnapshot(){
+ if(!clientConns.length)return;
+ broadcastToClients({
+  type:"s",
+  d:defeated,
+  t:total,
+  p:partyPlayers.map(p=>({
+   id:p.id,
+   n:p.name,
+   c:p.color,
+   m:p.coins,
+   k:p.hasMedkit?1:0,
+   o:p.downed?1:0,
+   v:p.invuln>0?1:0,
+   x:Math.round(p.x*10)/10,
+   y:Math.round(p.y*10)/10
+  })),
+  a:archers.map(a=>({
+   x:Math.round(a.x*10)/10,
+   y:Math.round(a.y*10)/10,
+   m:a.main?1:0,
+   l:a.alive?1:0,
+   s:a.shooting?1:0
+  })),
+  r:ropes.map(r=>({
+   x:Math.round(r.x*10)/10,
+   y:Math.round(r.y*10)/10
+  }))
+ });
 }
 
 function update(dt){
@@ -1038,17 +1196,16 @@ function updatePartyHost(dt){
   }
  }
 
- updatePartyHudStats();
- updateMedkitUI();
+ partyPlayers.forEach(p=>{p.vx=p.x;p.vy=p.y;});
+ archers.forEach(a=>{a.vx=a.x;a.vy=a.y;});
 
- broadcastToClients({
-  type:"state",
-  defeated,
-  total,
-  players:partyPlayers,
-  archers,
-  ropes
- });
+ syncPartyHudIfChanged();
+
+ netSendTimer+=dt;
+ if(netSendTimer>=NET_SEND_INTERVAL){
+  netSendTimer=0;
+  broadcastPartySnapshot();
+ }
 }
 
 function finishPartyRound(won){
@@ -1177,92 +1334,80 @@ function showPartyNextRoundPanel(hostCanEdit){
 }
 
 function draw(){
- ctx.clearRect(0,0,W,H);
- ctx.fillStyle="#355840";
- ctx.fillRect(0,0,W,H);
- ctx.strokeStyle="rgba(255,255,255,.045)";
- ctx.lineWidth=1;
+ if(bgCanvas){
+  ctx.drawImage(bgCanvas,0,0);
+ }else{
+  ctx.fillStyle="#355840";
+  ctx.fillRect(0,0,W,H);
+ }
 
- for(let x=0;x<W;x+=50){
-  ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();
- }
- for(let y=0;y<H;y+=50){
-  ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();
- }
- for(let i=0;i<12;i++){
-  let x=60+(i*173)%780;
-  let y=70+(i*97)%490;
-  ctx.fillStyle="#294532";
-  ctx.beginPath();ctx.arc(x,y,10,0,Math.PI*2);ctx.fill();
- }
+ ctx.textAlign="center";
 
  (ropes||[]).forEach(r=>{
-  ctx.strokeStyle="#f4d28a";
-  ctx.lineWidth=5;
-  ctx.beginPath();
-  ctx.moveTo(r.x-r.vx*.055,r.y-r.vy*.055);
-  ctx.lineTo(r.x,r.y);
-  ctx.stroke();
   ctx.fillStyle="#fff2c7";
-  ctx.beginPath();ctx.arc(r.x,r.y,5,0,Math.PI*2);ctx.fill();
+  ctx.beginPath();ctx.arc(r.x,r.y,6,0,Math.PI*2);ctx.fill();
+  ctx.strokeStyle="#f4d28a";
+  ctx.lineWidth=2.5;
+  ctx.stroke();
  });
 
  (archers||[]).forEach(a=>{
   if(!a.alive)return;
+  const ax=a.vx!==undefined?a.vx:a.x;
+  const ay=a.vy!==undefined?a.vy:a.y;
   ctx.fillStyle=a.main?"#ffb52e":"#55b9f4";
-  ctx.beginPath();ctx.arc(a.x,a.y,a.r,0,Math.PI*2);ctx.fill();
+  ctx.beginPath();ctx.arc(ax,ay,a.r,0,Math.PI*2);ctx.fill();
   ctx.strokeStyle="#142536";
   ctx.lineWidth=3;
   ctx.stroke();
   ctx.fillStyle="#102030";
   ctx.font="bold 12px Arial";
-  ctx.textAlign="center";
-  ctx.fillText(a.main?"★":"A",a.x,a.y+4);
+  ctx.fillText(a.main?"★":"A",ax,ay+4);
 
   if(a.main){
    ctx.fillStyle="#ffe4a0";
    ctx.font="bold 13px Arial";
-   ctx.fillText("PRINCIPAL",a.x,a.y-23);
+   ctx.fillText("PRINCIPAL",ax,ay-23);
   }
   if(a.shooting){
    ctx.strokeStyle="#fff2c7";
    ctx.lineWidth=3;
-   ctx.beginPath();ctx.arc(a.x,a.y,21,0,Math.PI*2);ctx.stroke();
+   ctx.beginPath();ctx.arc(ax,ay,21,0,Math.PI*2);ctx.stroke();
   }
  });
 
  if(isPartyMode){
   partyPlayers.forEach(p=>{
+   const px=p.vx!==undefined?p.vx:p.x;
+   const py=p.vy!==undefined?p.vy:p.y;
    ctx.save();
    if(p.downed){
     ctx.globalAlpha=0.55;
     ctx.fillStyle="#64748b";
-    ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill();
+    ctx.beginPath();ctx.arc(px,py,p.r,0,Math.PI*2);ctx.fill();
     ctx.strokeStyle="#f87171";
     ctx.lineWidth=3;
     ctx.stroke();
     ctx.fillStyle="#fecaca";
     ctx.font="bold 11px Arial";
-    ctx.textAlign="center";
-    ctx.fillText("CAÍDO",p.x,p.y+4);
-    ctx.fillText(p.name,p.x,p.y-22);
+    ctx.fillText("CAÍDO",px,py+4);
+    ctx.fillText(p.name,px,py-22);
    }else{
     if(p.invuln>0){
      ctx.globalAlpha=0.65;
     }
     ctx.fillStyle=p.color;
-    ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill();
+    ctx.beginPath();ctx.arc(px,py,p.r,0,Math.PI*2);ctx.fill();
     ctx.strokeStyle=p.id===myPeerId?"#fff275":"white";
     ctx.lineWidth=p.id===myPeerId?4:3;
     ctx.stroke();
     ctx.fillStyle="white";
     ctx.font="bold 12px Arial";
-    ctx.textAlign="center";
-    ctx.fillText(p.id===myPeerId?"TÚ":p.name,p.x,p.y+4);
+    ctx.fillText(p.id===myPeerId?"TÚ":p.name,px,py+4);
     if(p.hasMedkit){
      ctx.fillStyle="#4ade80";
      ctx.font="bold 11px Arial";
-     ctx.fillText("🩹",p.x,p.y-22);
+     ctx.fillText("🩹",px,py-22);
     }
    }
    ctx.restore();
@@ -1275,7 +1420,6 @@ function draw(){
   ctx.stroke();
   ctx.fillStyle="white";
   ctx.font="bold 13px Arial";
-  ctx.textAlign="center";
   ctx.fillText("TÚ",player.x,player.y+5);
  }
 }
